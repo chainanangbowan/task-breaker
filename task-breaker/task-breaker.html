@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 任务拆分助手</title>
+<style>
+/* ========== 全局 ========== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f7f8fc; --card-bg: #fff; --text: #1a1a2e; --text-secondary: #64748b;
+  --primary: #6366f1; --primary-light: #e0e7ff; --primary-dark: #4f46e5;
+  --success: #10b981; --warning: #f59e0b; --danger: #ef4444;
+  --border: #e2e8f0; --radius: 12px; --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+  --shadow-lg: 0 10px 25px rgba(0,0,0,.08); --transition: .2s ease;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg); color: var(--text); line-height: 1.6; min-height: 100vh;
+}
+.app-container { max-width: 680px; margin: 0 auto; padding: 20px 16px 60px; }
+
+/* ========== 头部 ========== */
+.app-header { text-align: center; padding: 32px 0 20px; }
+.logo { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.logo-icon { font-size: 32px; }
+.logo h1 { font-size: 24px; font-weight: 700; }
+.subtitle { color: var(--text-secondary); font-size: 14px; margin-top: 6px; }
+
+/* ========== 设置面板 ========== */
+.settings-toggle {
+  position: fixed; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--card-bg); border: 1px solid var(--border); cursor: pointer;
+  font-size: 18px; display: flex; align-items: center; justify-content: center;
+  box-shadow: var(--shadow); z-index: 100; transition: var(--transition);
+}
+.settings-toggle:hover { background: var(--primary-light); }
+.settings-panel {
+  display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,.4); z-index: 200; align-items: center; justify-content: center;
+}
+.settings-panel.open { display: flex; }
+.settings-card {
+  background: var(--card-bg); border-radius: var(--radius); padding: 28px; width: 90%;
+  max-width: 440px; box-shadow: var(--shadow-lg);
+}
+.settings-card h3 { font-size: 18px; margin-bottom: 16px; }
+.settings-card label { font-size: 13px; color: var(--text-secondary); display: block; margin-bottom: 6px; }
+.settings-card input {
+  width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: 14px; outline: none; transition: var(--transition);
+}
+.settings-card input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+.settings-hint { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+.settings-hint a { color: var(--primary); }
+.settings-actions { display: flex; gap: 10px; margin-top: 18px; justify-content: flex-end; }
+
+/* ========== 按钮 ========== */
+.btn { padding: 8px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer;
+  border: none; transition: var(--transition); }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-dark); }
+.btn-secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--border); }
+
+/* ========== 输入区域 ========== */
+.input-card { background: var(--card-bg); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+.input-wrapper { display: flex; align-items: center; gap: 10px; }
+.input-icon { font-size: 24px; flex-shrink: 0; }
+.input-wrapper input {
+  flex: 1; border: none; outline: none; font-size: 16px; padding: 8px 0;
+  background: transparent; color: var(--text);
+}
+.input-wrapper input::placeholder { color: #94a3b8; }
+.btn-add {
+  display: flex; align-items: center; gap: 6px; padding: 10px 20px;
+  background: var(--primary); color: #fff; border: none; border-radius: 10px;
+  font-size: 15px; font-weight: 600; cursor: pointer; transition: var(--transition); white-space: nowrap;
+}
+.btn-add:hover { background: var(--primary-dark); transform: translateY(-1px); }
+.btn-add:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.btn-icon { font-size: 18px; }
+.input-hints { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.hint-tag {
+  font-size: 12px; padding: 5px 12px; background: var(--primary-light); color: var(--primary);
+  border-radius: 20px; cursor: pointer; transition: var(--transition);
+}
+.hint-tag:hover { background: #c7d2fe; }
+
+/* ========== 横幅 ========== */
+.api-banner {
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 8px;
+  margin-top: 16px; font-size: 13px;
+}
+.api-banner.ai-mode { background: #dbeafe; color: #1d4ed8; }
+.api-banner.sim-mode { background: #fef3c7; color: #92400e; }
+.banner-action { cursor: pointer; text-decoration: underline; font-weight: 500; margin-left: auto; white-space: nowrap; }
+
+/* ========== 统计栏 ========== */
+.stats-bar {
+  display: flex; gap: 12px; margin-top: 16px; padding: 14px 18px;
+  background: var(--card-bg); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.stat { flex: 1; text-align: center; }
+.stat-num { display: block; font-size: 22px; font-weight: 700; color: var(--primary); }
+.stat-label { font-size: 12px; color: var(--text-secondary); }
+
+/* ========== 加载 ========== */
+.loading-overlay {
+  display: flex; justify-content: center; padding: 40px 0;
+}
+.loading-card { text-align: center; }
+.loading-spinner {
+  width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--primary);
+  border-radius: 50%; margin: 0 auto 16px; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 15px; font-weight: 600; }
+.loading-sub { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+
+/* ========== 空状态 ========== */
+.empty-state { text-align: center; padding: 60px 20px; color: var(--text-secondary); }
+.empty-icon { font-size: 48px; margin-bottom: 16px; }
+.empty-state h3 { font-size: 18px; margin-bottom: 8px; color: var(--text); }
+.empty-state p { font-size: 14px; max-width: 360px; margin: 0 auto; }
+
+/* ========== 任务卡片 ========== */
+.tasks-list { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.task-card {
+  background: var(--card-bg); border-radius: var(--radius); box-shadow: var(--shadow);
+  overflow: hidden; transition: var(--transition);
+}
+.task-card-header {
+  display: flex; align-items: center; justify-content: space-between; padding: 14px 18px;
+  cursor: pointer; user-select: none;
+}
+.task-title-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.task-arrow { font-size: 12px; color: var(--text-secondary); transition: transform .2s; flex-shrink: 0; }
+.task-card.expanded .task-arrow { transform: rotate(90deg); }
+.task-title { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.task-progress-badge { font-size: 12px; padding: 3px 10px; border-radius: 20px; font-weight: 500; }
+.task-progress-badge.pending { background: #f1f5f9; color: var(--text-secondary); }
+.task-progress-badge.ongoing { background: var(--primary-light); color: var(--primary); }
+.task-progress-badge.done { background: #d1fae5; color: #065f46; }
+.btn-delete {
+  width: 30px; height: 30px; border-radius: 6px; border: none; background: transparent;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  color: var(--text-secondary); transition: var(--transition);
+}
+.btn-delete:hover { background: #fee2e2; color: var(--danger); }
+
+/* 任务卡片主体 */
+.task-card-body { display: none; padding: 0 18px 16px; }
+.task-card.expanded .task-card-body { display: block; }
+.progress-bar-wrapper { margin-bottom: 14px; }
+.progress-bar { height: 5px; background: var(--border); border-radius: 10px; overflow: hidden; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary), #a78bfa); border-radius: 10px; transition: width .3s ease; }
+
+/* 步骤列表 */
+.steps-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.step-item { padding: 8px 12px; border-radius: 8px; transition: var(--transition); }
+.step-item:hover { background: #f8fafc; }
+.step-checkbox { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.step-input { display: none; }
+.checkmark {
+  width: 20px; height: 20px; border-radius: 50%; border: 2px solid #cbd5e1;
+  flex-shrink: 0; margin-top: 1px; position: relative; transition: var(--transition);
+}
+.step-input:checked + .checkmark {
+  background: var(--success); border-color: var(--success);
+}
+.step-input:checked + .checkmark::after {
+  content: ""; position: absolute; left: 5px; top: 2px; width: 6px; height: 10px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.done-step .step-text { text-decoration: line-through; color: #94a3b8; }
+.step-text { font-size: 14px; line-height: 1.5; }
+
+/* ========== Toast ========== */
+.toast {
+  position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(100px);
+  background: #1e293b; color: #fff; padding: 10px 22px; border-radius: 10px;
+  font-size: 14px; z-index: 300; opacity: 0; transition: all .3s ease; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ========== 响应式 ========== */
+@media (max-width: 480px) {
+  .app-container { padding: 12px 10px 40px; }
+  .app-header { padding: 20px 0 14px; }
+  .input-wrapper { gap: 6px; }
+  .btn-add { padding: 8px 14px; font-size: 14px; }
+  .btn-text { display: none; }
+  .stats-bar { gap: 6px; padding: 10px; }
+  .stat-num { font-size: 18px; }
+}
+</style>
+</head>
+<body>
+<div class="app-container">
+
+  <!-- 设置按钮 -->
+  <button class="settings-toggle" id="settingsToggle" title="API 设置">⚙️</button>
+
+  <!-- 设置面板 -->
+  <div class="settings-panel" id="settingsPanel">
+    <div class="settings-card">
+      <h3>DeepSeek API 设置</h3>
+      <label for="apiKeyInput">API Key</label>
+      <input type="password" id="apiKeyInput" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
+      <p class="settings-hint">
+        在 <a href="https://platform.deepseek.com/api_keys" target="_blank">platform.deepseek.com</a> 获取 Key。
+        不填则使用本地智能模拟拆分。
+      </p>
+      <div class="settings-actions">
+        <button class="btn btn-secondary" id="settingsClear">清除 Key</button>
+        <button class="btn btn-primary" id="settingsSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 头部 -->
+  <header class="app-header">
+    <div class="logo">
+      <span class="logo-icon">🧠</span>
+      <h1>AI 任务拆分助手</h1>
+    </div>
+    <p class="subtitle">输入待办事项，AI 智能拆分为可执行的小步骤</p>
+  </header>
+
+  <!-- 输入区域 -->
+  <section class="input-section">
+    <div class="input-card">
+      <div class="input-wrapper">
+        <div class="input-icon">✨</div>
+        <input type="text" id="taskInput" placeholder="你想完成什么事情？例如：为产品发布会做准备" autocomplete="off">
+        <button id="addBtn" class="btn-add">
+          <span class="btn-icon">+</span>
+          <span class="btn-text">智能拆分</span>
+        </button>
+      </div>
+      <div class="input-hints">
+        <span class="hint-tag" data-task="给妈妈买生日礼物">🎁 给妈妈买生日礼物</span>
+        <span class="hint-tag" data-task="搭建一个个人博客网站">💻 搭建一个个人博客网站</span>
+        <span class="hint-tag" data-task="策划一场周末露营">🏕️ 策划一场周末露营</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- API 状态 -->
+  <div class="api-banner sim-mode" id="apiBanner" style="display:none;">
+    <span class="banner-icon">🛠</span>
+    <span class="banner-text" id="bannerText"></span>
+    <span class="banner-action" id="bannerAction"></span>
+  </div>
+
+  <!-- 统计栏 -->
+  <section class="stats-bar" id="statsBar" style="display:none;">
+    <div class="stat"><span class="stat-num" id="totalTasks">0</span><span class="stat-label">总任务</span></div>
+    <div class="stat"><span class="stat-num" id="totalSteps">0</span><span class="stat-label">总步骤</span></div>
+    <div class="stat"><span class="stat-num" id="doneSteps">0</span><span class="stat-label">已完成</span></div>
+    <div class="stat"><span class="stat-num" id="progressPercent">0%</span><span class="stat-label">完成率</span></div>
+  </section>
+
+  <!-- 加载 -->
+  <div class="loading-overlay" id="loadingOverlay" style="display:none;">
+    <div class="loading-card">
+      <div class="loading-spinner"></div>
+      <p class="loading-text">智能拆分中...</p>
+      <p class="loading-sub">请稍候</p>
+    </div>
+  </div>
+
+  <!-- 任务列表 -->
+  <section class="tasks-section" id="tasksSection">
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">📋</div>
+      <h3>还没有任务</h3>
+      <p>在上方输入你想完成的事情，让 AI 帮你拆解成一步步的行动计划</p>
+    </div>
+    <div class="tasks-list" id="tasksList"></div>
+  </section>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+// ==================== AI 任务拆分助手 - 纯前端版 ====================
+
+(function () {
+  "use strict";
+
+  // ========== 存储 ==========
+  const STORAGE_KEY_TASKS = "task_breaker_tasks";
+  const STORAGE_KEY_API_KEY = "task_breaker_api_key";
+
+  function loadTasks() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY_TASKS)) || []; }
+    catch (e) { return []; }
+  }
+  function saveTasksToStorage(tasks) {
+    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+  }
+  function getApiKey() {
+    return localStorage.getItem(STORAGE_KEY_API_KEY) || "";
+  }
+  function setApiKey(key) {
+    localStorage.setItem(STORAGE_KEY_API_KEY, key);
+  }
+  function hasApiKey() {
+    const k = getApiKey();
+    return !!(k && k.startsWith("sk-") && k.length > 32);
+  }
+
+  // ========== 状态 ==========
+  let tasks = loadTasks();
+  let isLoading = false;
+
+  // ========== DOM ==========
+  const $ = (id) => document.getElementById(id);
+  const taskInput = $("taskInput");
+  const addBtn = $("addBtn");
+  const tasksList = $("tasksList");
+  const emptyState = $("emptyState");
+  const loadingOverlay = $("loadingOverlay");
+  const statsBar = $("statsBar");
+  const toast = $("toast");
+  const apiBanner = $("apiBanner");
+  const totalTasksEl = $("totalTasks");
+  const totalStepsEl = $("totalSteps");
+  const doneStepsEl = $("doneSteps");
+  const progressPercentEl = $("progressPercent");
+
+  // ========== DeepSeek API 调用 ==========
+  async function callDeepSeek(taskTitle) {
+    if (!hasApiKey()) {
+      return simulateBreakdown(taskTitle);
+    }
+
+    const systemPrompt = `你是一个专门帮助拖延症用户的待办事项助手。用户输入一个待办事项，你将其拆分为极具体、可立刻执行的小步骤。
+
+核心原则：
+1. 简单任务（如喝水、吃饭）只拆 1-2 步；中等任务 3-5 步；复杂任务 5-8 步。
+2. 每一步必须是一个马上能做的具体动作，用户照做就行，无需思考。
+3. 第一步一定要足够简单，降低启动门槛。
+4. 整个流程走完，用户能自然达成目标。不使用任何勉励性措辞，只描述行动。
+5. 不要使用括号附加说明。
+
+请严格按 JSON 数组输出，不要包含任何其他文字：
+["步骤1", "步骤2", ...]`;
+
+    try {
+      const resp = await fetch("https://api.deepseek.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + getApiKey(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "deepseek-chat",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `请拆分这个任务：${taskTitle}` },
+          ],
+          temperature: 0.7,
+          max_tokens: 2000,
+        }),
+      });
+
+      const data = await resp.json();
+      if (data.choices && data.choices.length > 0) {
+        const content = data.choices[0].message.content.trim();
+        return parseStepsResponse(content, taskTitle);
+      }
+      return simulateBreakdown(taskTitle);
+    } catch (e) {
+      console.error("DeepSeek API 调用失败:", e);
+      return simulateBreakdown(taskTitle);
+    }
+  }
+
+  function parseStepsResponse(content, taskTitle) {
+    // 尝试解析 JSON 数组
+    try {
+      const steps = JSON.parse(content);
+      if (Array.isArray(steps)) return steps.filter(Boolean).map(String);
+    } catch (e) {}
+
+    // 尝试从 markdown 代码块提取
+    const m = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (m) {
+      try {
+        const steps = JSON.parse(m[1]);
+        if (Array.isArray(steps)) return steps.filter(Boolean).map(String);
+      } catch (e) {}
+    }
+
+    // 按编号行解析
+    const steps = [];
+    for (let line of content.trim().split("\n")) {
+      line = line.replace(/^[\d]+[.\)、]\s*/, "").replace(/^[-*]\s*/, "").trim();
+      if (line) steps.push(line);
+    }
+    return steps.length ? steps : [taskTitle];
+  }
+
+  // ========== 本地模拟拆分 ==========
+  function simulateBreakdown(taskTitle) {
+    // 微任务
+    const microTasks = {
+      "喝水": ["拿起杯子去饮水机接一杯温水", "一口气喝完"],
+      "吃饭": ["走到餐桌前坐下，拿起筷子", "专心吃完这顿饭，不看手机"],
+      "睡觉": ["把手机放到离床远一点的地方充电", "躺下闭眼，放慢呼吸"],
+      "起床": ["睁开眼睛，伸一个懒腰", "下床拉开窗帘，让光照进来"],
+      "洗澡": ["拿好浴巾和换洗衣物走进浴室", "从头到脚洗一遍，水温调到刚好舒服"],
+      "刷牙": ["挤好牙膏接一杯水", "上下里外各刷 30 下，漱口"],
+      "上厕所": ["这就去吧"],
+      "倒垃圾": ["把垃圾袋扎紧口提起来", "拿到楼下垃圾桶丢掉，顺手套上新袋子"],
+    };
+    for (const [key, steps] of Object.entries(microTasks)) {
+      if (taskTitle.includes(key)) return steps;
+    }
+
+    // 场景模板
+    const scenePool = [
+      [["画画","绘画","画","素描","涂鸦","水彩","油画","画图","漫画","插画"], [
+        ["找一张白纸和一支铅笔放在桌面上","看看周围，决定画什么","用铅笔轻轻勾出大轮廓，线条歪了也没关系","从最大的色块开始上色，再补细节","退后一步看看整体，在角落签上名和日期"],
+        ["备好画材：纸、笔、颜料","在脑海中定一个今天想表达的主题","用铅笔起稿，画出大概布局","耐心填色，一层层加深","站远一点端详你的画，享受完成的感觉"],
+      ]],
+      [["做饭","炒菜","烧菜","煮","烹饪","下厨","煲汤","煎","炸","蒸"], [
+        ["打开冰箱拿出今天想吃的食材","把菜洗好切好，备齐调料","开火倒油，依次下锅翻炒","尝一口调味，不够再加","关火盛盘，端上桌享用"],
+        ["决定做什么菜，拿出所需食材","清洗并切好所有材料","热锅冷油，按顺序烹饪","试试味道，调整到刚好","装盘上桌，趁热吃"],
+      ]],
+      [["跑步","运动","健身","锻炼","游泳","瑜伽","跳绳","散步","快走"], [
+        ["换上运动鞋和舒服的衣服","做 3 分钟热身拉伸","开始按自己的节奏运动","微微出汗后慢走放松两圈","喝一杯水，在日历上打个勾"],
+        ["穿上运动装备","设定一个 20 分钟计时器","用能轻松说话的强度开始","感到出汗后慢走 3 分钟","回家补水，给自己点个赞"],
+      ]],
+      [["读书","看书","阅读","学习","背","复习","刷题"], [
+        ["拿起那本一直想读的书翻到书签页","把手机屏幕朝下放在一边","只读 10 页，读不完也没关系","有触动的句子用笔画一下","合上书，用一句话总结今天读了什么"],
+        ["找一个安静的角落坐下","关掉所有通知","翻开书，从上次停下的地方继续","边读边在心里默默复述关键点","读完把书放回手边，明天继续"],
+      ]],
+      [["写文章","写作","写稿","写报告","写总结","写作文","写邮件","写日记"], [
+        ["打开一个空白文档，标题写上今天的日期","写下第一句话，想到什么就写什么","顺着思路往下写，不要回头删改","写完后通读一遍，只修正错别字","保存文件，关闭文档"],
+        ["新建文档或翻开笔记本","先把脑子里所有想法都倒出来，不用讲究","再把内容分成几段，每段只说一件事","从头读一遍，把不顺的句子理顺","定稿保存"],
+      ]],
+      [["打扫","整理","收拾","大扫除","清洁","擦","拖地","扫地"], [
+        ["从房间一角开始，把地面杂物归位","用湿抹布从左到右擦一遍桌面台面","扫帚或吸尘器清扫全屋地面","拖把浸湿拧干，从里到外拖一遍","开窗通风，感受一下干净的味道"],
+        ["先把台面上的东西归位","拿抹布擦所有平面","扫地吸尘","拖地晾干","开窗换气"],
+      ]],
+      [["购物","买东西","采购","逛超市","买菜","下单","网购"], [
+        ["在便签上写下必须买的几样东西","检查家里已有的，划掉不需要的","带上购物袋出门去最近的地方买","照着便签一样样拿，不逛无关区域","回家把东西收纳好，便签丢掉"],
+        ["列出购物清单","打开购物 App 或带上包出门","只买清单上的东西","核对小票或订单","归置物品"],
+      ]],
+      [["旅行","旅游","出游","出行","出差","露营","回家"], [
+        ["在日历上圈出出发日期","订好车票或机票","拿出行李箱摊开放在地上","按证件、衣物、洗漱、充电器的顺序往里装","出门前确认：手机、钥匙、证件、车票都带好了"],
+        ["确定目的地和日期","预订交通和住宿","列好打包清单","照单收拾行李","出发前最后检查一遍随身物品"],
+      ]],
+      [["看病","体检","挂号","看医生","医院","检查"], [
+        ["打开手机挂号 App 或医院公众号","选科室选时间，确认挂号","把社保卡身份证放进随身包里","提前 15 分钟到医院取号候诊","把医嘱和药单拍照存进手机"],
+        ["挂好号，定好提醒闹钟","带齐证件出发","按预约时间就诊","记下医生的嘱咐","取药回家，按时服用"],
+      ]],
+      [["修理","修","装","组装","安装","修好","DIY"], [
+        ["把要修的东西搬到光线好的地方","用手电筒照一照，找到出问题的地方","备好需要的工具，一字摆开","动手修理：先处理最明显的那个问题","修好后测试一下，能用就收工"],
+        ["检查问题在哪","准备合适的工具和零件","动手维修或组装","测试是否恢复正常","收拾工具，清理现场"],
+      ]],
+    ];
+
+    for (const [keywords, variants] of scenePool) {
+      if (keywords.some(kw => taskTitle.includes(kw))) {
+        const idx = Math.floor(Math.random() * variants.length);
+        return variants[idx];
+      }
+    }
+
+    // 极短输入
+    if (taskTitle.trim().length <= 2) {
+      return [`立刻花 1 分钟开始做「${taskTitle}」`, "做完打个勾，别看手机"];
+    }
+
+    // 复杂度降级
+    const complexKw = ["开发","搭建","重构","部署","上线","系统","设计","策划","组织"];
+    const mediumKw  = ["安排","准备","整理","研究","联系","预约","购买","报名"];
+    const simpleKw  = ["取","拿","发","查","看","回复","付款","打卡"];
+
+    if (complexKw.some(kw => taskTitle.includes(kw))) {
+      return [
+        `在一张纸上只用一句话写清楚：你要做到什么结果`,
+        `把这件事拆成 3 小块，用最直白的话各写一行`,
+        "从第一块开始做，其他两块先盖住不看",
+        "做完第一块后站起来活动一下",
+        "继续把剩下的做完，一块一块来",
+      ];
+    } else if (mediumKw.some(kw => taskTitle.includes(kw))) {
+      return [
+        `想清楚第一步要做什么，越具体越好`,
+        "马上做这第一步",
+        "做完了就检查一下有没有漏的",
+        "收尾，东西放回原处",
+      ];
+    } else if (simpleKw.some(kw => taskTitle.includes(kw))) {
+      return [
+        `你知道「${taskTitle}」该怎么做，别多想`,
+        "花 2 分钟做掉它，做完就轻松了",
+      ];
+    } else {
+      return [
+        `把「${taskTitle}」记在手机上`,
+        "问自己：只花 5 分钟的话我能做什么？",
+        "就做那 5 分钟的事情",
+        "做完后打个勾，感受一下任务清零的轻松",
+      ];
+    }
+  }
+
+  // ========== 核心操作 ==========
+  async function createTask(title) {
+    if (isLoading) return;
+    isLoading = true;
+    showLoading(true);
+
+    try {
+      const stepsRaw = await callDeepSeek(title);
+      const steps = stepsRaw.map(text => ({ text, done: false }));
+      const newTask = {
+        id: String(Date.now()),
+        title,
+        steps,
+        created_at: new Date().toISOString(),
+      };
+      tasks.unshift(newTask);
+      saveTasksToStorage(tasks);
+      renderAll();
+      showToast(hasApiKey() ? "AI 已为你拆解好任务步骤！" : "已智能拆分好任务步骤！");
+    } catch (e) {
+      showToast("创建失败：" + e.message);
+    } finally {
+      isLoading = false;
+      showLoading(false);
+    }
+  }
+
+  function toggleStep(taskId, stepIndex) {
+    const task = tasks.find(t => t.id === taskId);
+    if (!task) return;
+    const step = task.steps[stepIndex];
+    step.done = !step.done;
+    saveTasksToStorage(tasks);
+    updateTaskCardUI(taskId);
+    updateStats();
+  }
+
+  function deleteTask(taskId) {
+    tasks = tasks.filter(t => t.id !== taskId);
+    saveTasksToStorage(tasks);
+    renderAll();
+    showToast("任务已删除");
+  }
+
+  // ========== 渲染 ==========
+  function renderAll() {
+    updateStats();
+    if (!tasksList || !emptyState) return;
+
+    if (tasks.length === 0) {
+      emptyState.style.display = "";
+      tasksList.innerHTML = "";
+      if (statsBar) statsBar.style.display = "none";
+      return;
+    }
+
+    emptyState.style.display = "none";
+    if (statsBar) statsBar.style.display = "flex";
+
+    tasksList.innerHTML = "";
+    tasks.forEach(task => tasksList.appendChild(buildTaskCard(task)));
+  }
+
+  function buildTaskCard(task) {
+    const card = document.createElement("div");
+    card.className = "task-card";
+    card.dataset.taskId = task.id;
+
+    const total = task.steps.length;
+    const done = task.steps.filter(s => s.done).length;
+
+    let badgeClass = "pending", badgeText = `${total} 步待完成`;
+    if (done === total) { badgeClass = "done"; badgeText = "✓ 全部完成"; }
+    else if (done > 0) { badgeClass = "ongoing"; badgeText = `${done}/${total} 已完成`; }
+
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+    card.innerHTML = `
+      <div class="task-card-header">
+        <div class="task-title-row">
+          <div class="task-arrow">▶</div>
+          <h3 class="task-title">${escapeHtml(task.title)}</h3>
+        </div>
+        <div class="task-header-right">
+          <span class="task-progress-badge ${badgeClass}">${badgeText}</span>
+          <button class="btn-delete" title="删除任务">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 4.5L12 12.5M12 4.5L4 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="task-card-body">
+        <div class="progress-bar-wrapper">
+          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>
+        <ul class="steps-list">
+          ${task.steps.map((step, i) => `
+            <li class="step-item ${step.done ? 'done-step' : ''}">
+              <label class="step-checkbox">
+                <input type="checkbox" class="step-input" ${step.done ? 'checked' : ''} data-index="${i}">
+                <span class="checkmark"></span>
+                <span class="step-text">${escapeHtml(step.text)}</span>
+              </label>
+            </li>
+          `).join("")}
+        </ul>
+      </div>
+    `;
+
+    // 展开/收起
+    card.querySelector(".task-card-header").addEventListener("click", (e) => {
+      if (e.target.closest(".btn-delete")) return;
+      card.classList.toggle("expanded");
+    });
+
+    // 删除
+    card.querySelector(".btn-delete").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (confirm(`确定删除「${task.title}」吗？`)) deleteTask(task.id);
+    });
+
+    // 勾选步骤
+    card.querySelectorAll(".step-input").forEach(cb => {
+      cb.addEventListener("change", () => {
+        toggleStep(task.id, parseInt(cb.dataset.index));
+      });
+    });
+
+    return card;
+  }
+
+  function updateTaskCardUI(taskId) {
+    const card = document.querySelector(`.task-card[data-task-id="${taskId}"]`);
+    if (!card) return;
+    const task = tasks.find(t => t.id === taskId);
+    if (!task) return;
+
+    const total = task.steps.length;
+    const done = task.steps.filter(s => s.done).length;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+    const fill = card.querySelector(".progress-fill");
+    if (fill) fill.style.width = pct + "%";
+
+    const badge = card.querySelector(".task-progress-badge");
+    if (badge) {
+      badge.className = "task-progress-badge";
+      if (done === 0) { badge.classList.add("pending"); badge.textContent = `${total} 步待完成`; }
+      else if (done === total) { badge.classList.add("done"); badge.textContent = "✓ 全部完成"; }
+      else { badge.classList.add("ongoing"); badge.textContent = `${done}/${total} 已完成`; }
+    }
+
+    // 更新步骤的 done-step 类
+    const stepItems = card.querySelectorAll(".step-item");
+    task.steps.forEach((step, i) => {
+      const li = stepItems[i];
+      if (!li) return;
+      if (step.done) li.classList.add("done-step");
+      else li.classList.remove("done-step");
+    });
+  }
+
+  function updateStats() {
+    if (!statsBar) return;
+    if (tasks.length === 0) {
+      statsBar.style.display = "none";
+      return;
+    }
+    statsBar.style.display = "flex";
+    let totalS = 0, doneS = 0;
+    tasks.forEach(t => {
+      totalS += t.steps.length;
+      doneS += t.steps.filter(s => s.done).length;
+    });
+    totalTasksEl.textContent = tasks.length;
+    totalStepsEl.textContent = totalS;
+    doneStepsEl.textContent = doneS;
+    progressPercentEl.textContent = (totalS > 0 ? Math.round((doneS / totalS) * 100) : 0) + "%";
+  }
+
+  // ========== UI 辅助 ==========
+  function showLoading(show) {
+    if (!loadingOverlay) return;
+    loadingOverlay.style.display = show ? "flex" : "none";
+    if (addBtn) addBtn.disabled = show;
+    if (taskInput) taskInput.disabled = show;
+    const textEl = loadingOverlay.querySelector(".loading-text");
+    if (textEl) {
+      textEl.textContent = hasApiKey() ? "AI 正在分析你的任务..." : "正在智能拆分你的任务...";
+    }
+  }
+
+  let toastTimer;
+  function showToast(msg) {
+    if (!toast) return;
+    toast.textContent = msg;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2500);
+  }
+
+  function updateBanner() {
+    if (!apiBanner) return;
+    apiBanner.style.display = "flex";
+    const textEl = $("#bannerText");
+    const actionEl = $("#bannerAction");
+    if (hasApiKey()) {
+      apiBanner.className = "api-banner ai-mode";
+      if (textEl) textEl.textContent = "AI 模式已激活，每次拆分由 DeepSeek 实时生成";
+      if (actionEl) { actionEl.style.display = "none"; }
+    } else {
+      apiBanner.className = "api-banner sim-mode";
+      if (textEl) textEl.textContent = "当前为离线模拟模式。点击右侧设置按钮配置 DeepSeek API Key";
+      if (actionEl) {
+        actionEl.style.display = "";
+        actionEl.textContent = "配置 Key";
+        actionEl.onclick = () => openSettings();
+      }
+    }
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ========== 设置面板 ==========
+  function openSettings() {
+    $("#apiKeyInput").value = getApiKey();
+    $("#settingsPanel").classList.add("open");
+  }
+  function closeSettings() {
+    $("#settingsPanel").classList.remove("open");
+  }
+
+  // ========== 事件绑定 ==========
+  addBtn.addEventListener("click", () => {
+    const title = taskInput.value.trim();
+    if (!title) { showToast("请输入你要完成的事情"); taskInput.focus(); return; }
+    if (title.length > 200) { showToast("任务描述太长了，请精简一下"); return; }
+    createTask(title);
+    taskInput.value = "";
+    taskInput.focus();
+  });
+
+  taskInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); addBtn.click(); }
+  });
+
+  document.querySelectorAll(".hint-tag").forEach(tag => {
+    tag.addEventListener("click", () => {
+      const taskText = tag.dataset.task;
+      if (taskText) { taskInput.value = taskText; addBtn.click(); }
+    });
+  });
+
+  // 设置面板
+  $("#settingsToggle").addEventListener("click", openSettings);
+  $("#settingsPanel").addEventListener("click", (e) => {
+    if (e.target === $("#settingsPanel")) closeSettings();
+  });
+  $("#settingsSave").addEventListener("click", () => {
+    setApiKey($("#apiKeyInput").value.trim());
+    closeSettings();
+    updateBanner();
+    showToast(hasApiKey() ? "API Key 已保存，AI 模式已激活！" : "Key 未填入，继续使用模拟模式");
+  });
+  $("#settingsClear").addEventListener("click", () => {
+    $("#apiKeyInput").value = "";
+    setApiKey("");
+    closeSettings();
+    updateBanner();
+    showToast("API Key 已清除");
+  });
+
+  // ========== 初始化 ==========
+  updateBanner();
+  renderAll();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>任务拆分助手</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="logo-icon">✂</span>
+      <h1 class="logo-text">任务拆分助手</h1>
+    </div>
+    <div class="topbar-right">
+      <div class="theme-switch" id="themeSwitch" title="切换主题色">
+        <button class="theme-dot orange active" data-theme="orange" title="橙色"></button>
+        <button class="theme-dot purple" data-theme="purple" title="紫色"></button>
+        <button class="theme-dot green"  data-theme="green"  title="绿色"></button>
+      </div>
+      <button class="topbar-btn" id="btnSettings" title="API 设置">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="tagline">
+    <p>不只是记任务，而是帮你<span class="hl">看清每一步</span></p>
+  </section>
+
+  <!-- 主输入区 -->
+  <section class="input-zone">
+    <div class="input-wrap">
+      <input type="text" id="taskInput" class="task-input"
+        placeholder="说一件你想做、但还没动手的事…"
+        autocomplete="off" maxlength="300">
+      <button id="splitBtn" class="btn-split">⚡ AI 拆分</button>
+      <button id="confirmBtn" class="btn-confirm">确认</button>
+    </div>
+    <div class="quick-chips" id="quickChips">
+      <button class="chip" data-text="策划一场周末露营">⛺ 策划一场周末露营</button>
+      <button class="chip" data-text="用 Flutter 开发一个记账 App">📱 用 Flutter 开发记账 App</button>
+      <button class="chip" data-text="三个月内学会弹吉他">🎸 三个月学会弹吉他</button>
+      <button class="chip" data-text="为妈妈准备一件生日礼物">🎁 给妈妈准备生日礼物</button>
+    </div>
+    <div class="ai-hint" id="aiHint">
+      已配置 API，可悬停步骤使用 <span class="hl">⚡ 进一步拆分</span> 让 AI 帮忙
+    </div>
+  </section>
+
+  <!-- 加载态 -->
+  <div class="skeleton" id="skeleton" style="display:none">
+    <div class="skeleton-bar" style="width:60%"></div>
+    <div class="skeleton-bar" style="width:80%"></div>
+    <div class="skeleton-bar" style="width:45%"></div>
+    <div class="skeleton-bar" style="width:70%"></div>
+    <p class="skeleton-hint">AI 正在帮忙拆分这个步骤…</p>
+  </div>
+
+  <!-- 任务列表 -->
+  <section class="task-feed" id="taskFeed"></section>
+
+  <!-- 空状态 -->
+  <div class="empty-state" id="emptyState">
+    <div class="empty-visual">
+      <span class="empty-num">01</span>
+      <span class="empty-num">02</span>
+      <span class="empty-num">03</span>
+    </div>
+    <p class="empty-title">还没有任务</p>
+    <p class="empty-desc">在上面写下想做的事，点「确认」开始</p>
+  </div>
+
+  <div class="snack" id="snack"></div>
+
+</div><!-- /app -->
+
+<!-- 设置抽屉 -->
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3>API 设置</h3>
+    <div class="drawer-head-right">
+      <span class="conn-badge" id="connBadge">未检测</span>
+      <button class="drawer-close" id="drawerClose">&times;</button>
+    </div>
+  </div>
+  <div class="drawer-body">
+    <label class="field-label">服务商</label>
+    <select id="providerSelect">
+      <option value="deepseek">DeepSeek</option>
+      <option value="siliconflow">硅基流动 (SiliconFlow)</option>
+      <option value="openai">OpenAI</option>
+      <option value="custom">自定义 (OpenAI 兼容)</option>
+    </select>
+    <label class="field-label" for="apiKeyInput">API Key</label>
+    <div class="key-row">
+      <input type="password" id="apiKeyInput" placeholder="sk-xxxxxxxx" autocomplete="off" spellcheck="false">
+      <button id="btnToggleKey" class="mini-btn" title="显示/隐藏">👁</button>
+    </div>
+    <p class="field-note" id="keyNote">Key 只存在本地服务器，不会上传</p>
+    <label class="field-label" for="modelSelect">模型</label>
+    <select id="modelSelect"></select>
+    <input type="text" id="modelInput" placeholder="或自行输入模型 ID" style="display:none;margin-top:4px;">
+    <div id="customBlock" style="display:none">
+      <label class="field-label" for="baseUrlInput">接口地址</label>
+      <input type="text" id="baseUrlInput" placeholder="https://api.example.com">
+    </div>
+    <div class="drawer-actions">
+      <button id="btnTest" class="btn-secondary">🔍 测试连接</button>
+      <button id="btnSave" class="btn-primary">保存</button>
+    </div>
+    <p class="drawer-msg" id="drawerMsg"></p>
+    <p class="drawer-link" id="drawerLink">
+      获取 Key：<a href="https://platform.deepseek.com" target="_blank" id="linkHome">platform.deepseek.com</a>
+    </p>
+  </div>
+</aside>
+
+<!-- ==== 模板 ==== -->
+<template id="tplCard">
+  <article class="card">
+    <header class="card-head">
+      <div class="card-title-row" data-act="toggle">
+        <span class="card-emoji">📌</span>
+        <h2 class="card-title"></h2>
+        <span class="card-arrow">▼</span>
+      </div>
+      <button class="card-kill" title="删除任务">×</button>
+    </header>
+    <div class="card-body">
+      <ol class="card-steps"></ol>
+      <footer class="card-foot">
+        <span class="card-progress"></span>
+        <span class="card-time"></span>
+      </footer>
+    </div>
+  </article>
+</template>
+
+<template id="tplStep">
+  <li class="step">
+    <div class="step-row">
+      <label class="step-cb-area">
+        <input type="checkbox" class="step-cb">
+        <span class="step-dot"></span>
+      </label>
+      <span class="step-body">
+        <span class="step-text"></span>
+      </span>
+      <div class="step-actions">
+        <button class="step-act" data-act="edit" title="编辑步骤">✎</button>
+        <button class="step-act" data-act="delete" title="删除此步骤">−</button>
+        <button class="step-act" data-act="insert" title="在下方插入新步骤">＋</button>
+        <button class="step-act" data-act="split" title="AI 进一步拆分此步骤">⚡</button>
+      </div>
+    </div>
+  </li>
+</template>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

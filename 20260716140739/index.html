@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>贪吃蛇 - 双地图冒险</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            overflow: hidden;
+        }
+
+        .game-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .game-header {
+            display: flex;
+            align-items: center;
+            gap: 30px;
+            padding: 10px 24px;
+            background: rgba(20, 20, 50, 0.9);
+            border-radius: 16px;
+            border: 1px solid rgba(100, 130, 255, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        .header-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .header-label {
+            color: #8892b0;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .header-value {
+            color: #64ffda;
+            font-size: 22px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            font-family: 'Courier New', monospace;
+            min-width: 40px;
+            text-align: center;
+        }
+
+        .map-indicator {
+            color: #ffd700;
+            font-size: 14px;
+            font-weight: 600;
+            padding: 4px 14px;
+            background: rgba(255, 215, 0, 0.1);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+
+        .canvas-container {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow:
+                0 0 30px rgba(100, 130, 255, 0.2),
+                0 0 60px rgba(100, 130, 255, 0.1),
+                inset 0 0 0 2px rgba(100, 130, 255, 0.15);
+            transition: transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1),
+                        box-shadow 0.8s ease;
+        }
+
+        .canvas-container.transitioning {
+            transform: scale(0.4);
+            box-shadow:
+                0 0 60px rgba(255, 215, 0, 0.5),
+                0 0 100px rgba(255, 180, 0, 0.3);
+        }
+
+        .canvas-container.map2-entering {
+            transform: scale(1);
+            box-shadow:
+                0 0 30px rgba(100, 200, 255, 0.3),
+                0 0 60px rgba(100, 200, 255, 0.15);
+        }
+
+        canvas {
+            display: block;
+            background: #0d1117;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .overlay-message {
+            color: #fff;
+            font-size: 28px;
+            font-weight: 700;
+            text-align: center;
+            text-shadow: 0 0 20px rgba(100, 130, 255, 0.6);
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .overlay-message.visible {
+            opacity: 1;
+        }
+
+        .overlay-subtitle {
+            color: #8892b0;
+            font-size: 14px;
+            margin-top: 10px;
+            opacity: 0;
+            transition: opacity 0.5s ease 0.2s;
+        }
+
+        .overlay-subtitle.visible {
+            opacity: 1;
+        }
+
+        .btn {
+            padding: 12px 32px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            pointer-events: auto;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #64ffda, #48c9b0);
+            color: #0a0a1a;
+            box-shadow: 0 4px 20px rgba(100, 255, 218, 0.3);
+            margin-top: 20px;
+        }
+
+        .btn-start:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 30px rgba(100, 255, 218, 0.5);
+        }
+
+        .btn-start:active {
+            transform: translateY(0);
+        }
+
+        .controls-hint {
+            display: flex;
+            gap: 12px;
+            margin-top: 10px;
+        }
+
+        .key-hint {
+            width: 36px;
+            height: 36px;
+            background: rgba(100, 130, 255, 0.15);
+            border: 1px solid rgba(100, 130, 255, 0.3);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #64ffda;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .progress-bar-container {
+            width: 100%;
+            max-width: 400px;
+            height: 6px;
+            background: rgba(100, 130, 255, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #64ffda, #ffd700);
+            border-radius: 3px;
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .pulse {
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes mapTransitionText {
+            0% { transform: scale(1); opacity: 1; }
+            30% { transform: scale(1.5); opacity: 1; }
+            60% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .transition-text {
+            animation: mapTransitionText 1.2s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-wrapper">
+        <div class="game-header">
+            <div class="header-item">
+                <span class="header-label">🍎 分数</span>
+                <span class="header-value" id="score">0</span>
+            </div>
+            <div class="header-item">
+                <span class="header-label">🎯 剩余</span>
+                <span class="header-value" id="remaining">5</span>
+            </div>
+            <div class="map-indicator" id="mapIndicator">🗺️ 地图 1</div>
+            <div class="header-item">
+                <span class="header-label">⏱️ 时间</span>
+                <span class="header-value" id="timer">00:00</span>
+            </div>
+        </div>
+
+        <div class="progress-bar-container">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <div class="canvas-container" id="canvasContainer">
+            <canvas id="gameCanvas"></canvas>
+            <div class="overlay" id="overlay">
+                <div class="overlay-message visible" id="overlayMessage">🐍 贪吃蛇大冒险</div>
+                <div class="overlay-subtitle visible" id="overlaySubtitle">吃掉所有食物，穿越到更大的世界！</div>
+                <button class="btn btn-start" id="btnStart" onclick="startGame()">开始游戏</button>
+                <div class="controls-hint">
+                    <span class="key-hint">W</span>
+                    <span class="key-hint">A</span>
+                    <span class="key-hint">S</span>
+                    <span class="key-hint">D</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 游戏配置 ====================
+        const CELL_SIZE = 20;
+
+        // 地图1配置：小地图，有限资源 + 障碍物
+        const MAP1 = {
+            cols: 20,
+            rows: 20,
+            totalFood: 5,           // 只有5个食物
+            obstacles: [
+                // 中间十字障碍物
+                { x: 8, y: 7 }, { x: 9, y: 7 }, { x: 10, y: 7 }, { x: 11, y: 7 },
+                { x: 9, y: 6 }, { x: 9, y: 8 }, { x: 10, y: 8 }, { x: 10, y: 6 },
+                // 四个角落障碍物
+                { x: 3, y: 3 }, { x: 3, y: 4 }, { x: 4, y: 3 },
+                { x: 16, y: 3 }, { x: 16, y: 4 }, { x: 15, y: 3 },
+                { x: 3, y: 16 }, { x: 3, y: 15 }, { x: 4, y: 16 },
+                { x: 16, y: 16 }, { x: 16, y: 15 }, { x: 15, y: 16 },
+                // 上下通道障碍
+                { x: 10, y: 12 }, { x: 10, y: 13 },
+                { x: 9, y: 12 }, { x: 9, y: 13 },
+            ],
+            snakeStart: { x: 2, y: 10 },
+            snakeDir: 'RIGHT',
+            speed: 120,             // 毫秒/步
+        };
+
+        // 地图2配置：大地图
+        const MAP2 = {
+            cols: 35,
+            rows: 35,
+            totalFood: 12,          // 更多食物持续刷新
+            obstacles: [
+                // 分散的小障碍群
+                { x: 5, y: 5 }, { x: 5, y: 6 }, { x: 6, y: 5 },
+                { x: 29, y: 5 }, { x: 29, y: 6 }, { x: 28, y: 5 },
+                { x: 5, y: 29 }, { x: 5, y: 28 }, { x: 6, y: 29 },
+                { x: 29, y: 29 }, { x: 29, y: 28 }, { x: 28, y: 29 },
+                // 中间迷宫元素
+                { x: 15, y: 10 }, { x: 16, y: 10 }, { x: 17, y: 10 }, { x: 18, y: 10 }, { x: 19, y: 10 },
+                { x: 15, y: 24 }, { x: 16, y: 24 }, { x: 17, y: 24 }, { x: 18, y: 24 }, { x: 19, y: 24 },
+                { x: 10, y: 15 }, { x: 10, y: 16 }, { x: 10, y: 17 }, { x: 10, y: 18 }, { x: 10, y: 19 },
+                { x: 24, y: 15 }, { x: 24, y: 16 }, { x: 24, y: 17 }, { x: 24, y: 18 }, { x: 24, y: 19 },
+            ],
+            snakeStart: { x: 2, y: 17 },
+            snakeDir: 'RIGHT',
+            speed: 90,
+            // 食物持续刷新：地图上始终保持 totalFood 个食物
+            keepFoodCount: 8,
+        };
+
+        // ==================== 游戏状态 ====================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+        const overlay = document.getElementById('overlay');
+        const overlayMessage = document.getElementById('overlayMessage');
+        const overlaySubtitle = document.getElementById('overlaySubtitle');
+        const btnStart = document.getElementById('btnStart');
+        const scoreEl = document.getElementById('score');
+        const remainingEl = document.getElementById('remaining');
+        const mapIndicator = document.getElementById('mapIndicator');
+        const progressBar = document.getElementById('progressBar');
+        const timerEl = document.getElementById('timer');
+
+        let currentMap = null;
+        let snake = [];
+        let food = [];
+        let direction = 'RIGHT';
+        let nextDirection = 'RIGHT';
+        let score = 0;
+        let gameRunning = false;
+        let gameLoopId = null;
+        let mapNumber = 1;
+        let transitioning = false;
+        let foodEatenInMap = 0;
+        let startTime = 0;
+        let timerInterval = null;
+        let particles = [];
+
+        // 初始化地图尺寸
+        function initMap(mapConfig) {
+            currentMap = mapConfig;
+            canvas.width = mapConfig.cols * CELL_SIZE;
+            canvas.height = mapConfig.rows * CELL_SIZE;
+
+            // 重置蛇
+            snake = [{ x: mapConfig.snakeStart.x, y: mapConfig.snakeStart.y }];
+            // 给蛇初始长度
+            snake.push({ x: mapConfig.snakeStart.x - 1, y: mapConfig.snakeStart.y });
+            snake.push({ x: mapConfig.snakeStart.x - 2, y: mapConfig.snakeStart.y });
+
+            direction = mapConfig.snakeDir;
+            nextDirection = mapConfig.snakeDir;
+            foodEatenInMap = 0;
+            particles = [];
+
+            // 生成食物
+            food = [];
+            const foodCount = mapConfig.totalFood;
+            for (let i = 0; i < foodCount; i++) {
+                spawnFood();
+            }
+        }
+
+        // 检查位置是否可用（不是蛇身、不是障碍物、不是已有食物）
+        function isCellAvailable(x, y, includeFood = true) {
+            // 边界检查
+            if (x < 0 || x >= currentMap.cols || y < 0 || y >= currentMap.rows) return false;
+
+            // 障碍物检查
+            for (const obs of currentMap.obstacles) {
+                if (obs.x === x && obs.y === y) return false;
+            }
+
+            // 蛇身检查
+            for (const seg of snake) {
+                if (seg.x === x && seg.y === y) return false;
+            }
+
+            // 食物检查
+            if (includeFood) {
+                for (const f of food) {
+                    if (f.x === x && f.y === y) return false;
+                }
+            }
+
+            return true;
+        }
+
+        // 生成食物
+        function spawnFood() {
+            const available = [];
+            for (let x = 0; x < currentMap.cols; x++) {
+                for (let y = 0; y < currentMap.rows; y++) {
+                    if (isCellAvailable(x, y)) {
+                        available.push({ x, y });
+                    }
+                }
+            }
+
+            if (available.length === 0) return null;
+
+            const pos = available[Math.floor(Math.random() * available.length)];
+            food.push(pos);
+            return pos;
+        }
+
+        // 检查碰撞
+        function checkCollision(head) {
+            // 边界碰撞
+            if (head.x < 0 || head.x >= currentMap.cols ||
+                head.y < 0 || head.y >= currentMap.rows) {
+                return true;
+            }
+
+            // 障碍物碰撞
+            for (const obs of currentMap.obstacles) {
+                if (obs.x === head.x && obs.y === head.y) return true;
+            }
+
+            // 自身碰撞（跳过最后一个即将移除的尾巴）
+            for (let i = 0; i < snake.length - 1; i++) {
+                if (snake[i].x === head.x && snake[i].y === head.y) return true;
+            }
+
+            return false;
+        }
+
+        // 游戏步进
+        function step() {
+            if (!gameRunning || transitioning) return;
+
+            direction = nextDirection;
+
+            const head = snake[0];
+            let newHead = { ...head };
+
+            switch (direction) {
+                case 'UP': newHead.y--; break;
+                case 'DOWN': newHead.y++; break;
+                case 'LEFT': newHead.x--; break;
+                case 'RIGHT': newHead.x++; break;
+            }
+
+            // 检查碰撞
+            if (checkCollision(newHead)) {
+                gameOver();
+                return;
+            }
+
+            // 添加新头部
+            snake.unshift(newHead);
+
+            // 检查是否吃到食物
+            let ate = false;
+            for (let i = food.length - 1; i >= 0; i--) {
+                if (food[i].x === newHead.x && food[i].y === newHead.y) {
+                    food.splice(i, 1);
+                    score += 10;
+                    foodEatenInMap++;
+                    ate = true;
+
+                    // 粒子效果
+                    spawnParticles(newHead.x * CELL_SIZE + CELL_SIZE / 2,
+                                   newHead.y * CELL_SIZE + CELL_SIZE / 2);
+                    break;
+                }
+            }
+
+            if (!ate) {
+                // 移除尾巴
+                snake.pop();
+            } else {
+                // 地图2：保持食物数量
+                if (mapNumber === 2 && food.length < currentMap.keepFoodCount) {
+                    spawnFood();
+                }
+
+                // 地图1：检查是否吃完所有食物
+                if (mapNumber === 1 && food.length === 0) {
+                    transitionToMap2();
+                    return;
+                }
+            }
+
+            updateUI();
+            draw();
+        }
+
+        // 粒子效果
+        function spawnParticles(x, y) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 4,
+                    vy: (Math.random() - 0.5) * 4,
+                    life: 1,
+                    decay: 0.02 + Math.random() * 0.04,
+                    size: 2 + Math.random() * 3,
+                    color: Math.random() > 0.5 ? '#64ffda' : '#ffd700',
+                });
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        // 过渡到地图2
+        function transitionToMap2() {
+            transitioning = true;
+            clearInterval(gameLoopId);
+            clearInterval(timerInterval);
+
+            container.classList.add('transitioning');
+
+            overlayMessage.textContent = '🌟 恭喜通关！';
+            overlayMessage.className = 'overlay-message visible transition-text';
+            overlaySubtitle.textContent = '即将进入更大的世界...';
+            overlaySubtitle.className = 'overlay-subtitle visible';
+            overlay.style.pointerEvents = 'none';
+            btnStart.style.display = 'none';
+
+            // 1.2秒后切换到地图2
+            setTimeout(() => {
+                mapNumber = 2;
+                mapIndicator.textContent = '🗺️ 地图 2';
+                initMap(MAP2);
+
+                container.classList.remove('transitioning');
+                container.classList.add('map2-entering');
+
+                overlayMessage.textContent = '🗺️ 地图 2';
+                overlayMessage.className = 'overlay-message visible transition-text';
+                overlaySubtitle.textContent = '更大的世界，更多挑战！食物会不断刷新';
+                overlaySubtitle.className = 'overlay-subtitle visible';
+
+                draw();
+
+                // 0.8秒后开始游戏
+                setTimeout(() => {
+                    container.classList.remove('map2-entering');
+                    overlayMessage.className = 'overlay-message';
+                    overlaySubtitle.className = 'overlay-subtitle';
+                    overlay.style.pointerEvents = 'none';
+                    transitioning = false;
+                    startGameLoop();
+                    updateUI();
+                }, 800);
+            }, 1200);
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            clearInterval(gameLoopId);
+            clearInterval(timerInterval);
+
+            overlayMessage.textContent = '💀 游戏结束';
+            overlayMessage.className = 'overlay-message visible';
+            overlaySubtitle.textContent = `最终得分: ${score} | 按「开始游戏」重新挑战`;
+            overlaySubtitle.className = 'overlay-subtitle visible';
+            btnStart.style.display = 'inline-block';
+            btnStart.textContent = '重新开始';
+            overlay.style.pointerEvents = 'auto';
+
+            draw();
+        }
+
+        function updateUI() {
+            scoreEl.textContent = score;
+            if (mapNumber === 1) {
+                remainingEl.textContent = food.length;
+                const total = MAP1.totalFood;
+                progressBar.style.width = ((total - food.length) / total * 100) + '%';
+            } else {
+                remainingEl.textContent = '∞';
+                progressBar.style.width = '100%';
+            }
+        }
+
+        function updateTimer() {
+            if (!gameRunning) return;
+            const elapsed = Math.floor((Date.now() - startTime) / 1000);
+            const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+            const secs = (elapsed % 60).toString().padStart(2, '0');
+            timerEl.textContent = mins + ':' + secs;
+        }
+
+        // ==================== 渲染 ====================
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 背景网格
+            ctx.strokeStyle = 'rgba(100, 130, 255, 0.06)';
+            ctx.lineWidth = 0.5;
+            for (let x = 0; x <= currentMap.cols; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * CELL_SIZE, 0);
+                ctx.lineTo(x * CELL_SIZE, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= currentMap.rows; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * CELL_SIZE);
+                ctx.lineTo(canvas.width, y * CELL_SIZE);
+                ctx.stroke();
+            }
+
+            // 地图编号水印
+            ctx.fillStyle = 'rgba(100, 130, 255, 0.03)';
+            ctx.font = `${currentMap.cols * CELL_SIZE * 0.5}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(mapNumber === 1 ? 'I' : 'II',
+                canvas.width / 2, canvas.height / 2);
+
+            // 障碍物
+            for (const obs of currentMap.obstacles) {
+                const x = obs.x * CELL_SIZE;
+                const y = obs.y * CELL_SIZE;
+                const gradient = ctx.createLinearGradient(x, y, x + CELL_SIZE, y + CELL_SIZE);
+                gradient.addColorStop(0, '#2d1f4e');
+                gradient.addColorStop(1, '#1a1035');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(x + 1, y + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+
+                // 边框高亮
+                ctx.strokeStyle = 'rgba(150, 100, 255, 0.4)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x + 1, y + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+
+                // 内部纹理
+                ctx.fillStyle = 'rgba(150, 100, 255, 0.15)';
+                ctx.fillRect(x + 4, y + 4, CELL_SIZE - 8, CELL_SIZE - 8);
+            }
+
+            // 食物
+            for (const f of food) {
+                const cx = f.x * CELL_SIZE + CELL_SIZE / 2;
+                const cy = f.y * CELL_SIZE + CELL_SIZE / 2;
+                const r = CELL_SIZE / 2 - 2;
+
+                // 光晕
+                const glow = ctx.createRadialGradient(cx, cy, r * 0.3, cx, cy, r * 1.5);
+                glow.addColorStop(0, 'rgba(255, 100, 100, 0.4)');
+                glow.addColorStop(1, 'rgba(255, 100, 100, 0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r * 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 主体
+                const foodGrad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+                foodGrad.addColorStop(0, '#ff6b6b');
+                foodGrad.addColorStop(0.6, '#ee4444');
+                foodGrad.addColorStop(1, '#aa2222');
+                ctx.fillStyle = foodGrad;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 高光
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.beginPath();
+                ctx.arc(cx - r * 0.3, cy - r * 0.35, r * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 蛇身
+            for (let i = snake.length - 1; i >= 0; i--) {
+                const seg = snake[i];
+                const x = seg.x * CELL_SIZE;
+                const y = seg.y * CELL_SIZE;
+                const t = i / Math.max(snake.length - 1, 1);
+
+                // 身体颜色渐变（从深绿到亮绿）
+                const r = Math.floor(30 + t * 30);
+                const g = Math.floor(180 + t * 55);
+                const b = Math.floor(60 + t * 80);
+                const alpha = 0.7 + t * 0.3;
+
+                const grad = ctx.createLinearGradient(x, y, x + CELL_SIZE, y + CELL_SIZE);
+                grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha})`);
+                grad.addColorStop(1, `rgba(${r - 10}, ${g - 30}, ${b - 20}, ${alpha})`);
+
+                const padding = i === 0 ? 1 : 2;
+                const radius = i === 0 ? 6 : 4;
+
+                ctx.fillStyle = grad;
+                roundRect(x + padding, y + padding, CELL_SIZE - padding * 2, CELL_SIZE - padding * 2, radius);
+                ctx.fill();
+
+                // 边框
+                ctx.strokeStyle = `rgba(${r + 40}, ${g + 20}, ${b + 20}, 0.6)`;
+                ctx.lineWidth = 1;
+                roundRect(x + padding, y + padding, CELL_SIZE - padding * 2, CELL_SIZE - padding * 2, radius);
+                ctx.stroke();
+            }
+
+            // 蛇头眼睛
+            if (snake.length > 0) {
+                const head = snake[0];
+                const hx = head.x * CELL_SIZE;
+                const hy = head.y * CELL_SIZE;
+                const cx = hx + CELL_SIZE / 2;
+                const cy = hy + CELL_SIZE / 2;
+
+                let eye1, eye2;
+                const eyeOffset = 4;
+                switch (direction) {
+                    case 'UP':
+                        eye1 = { x: cx - eyeOffset, y: cy - 2 };
+                        eye2 = { x: cx + eyeOffset, y: cy - 2 };
+                        break;
+                    case 'DOWN':
+                        eye1 = { x: cx - eyeOffset, y: cy + 2 };
+                        eye2 = { x: cx + eyeOffset, y: cy + 2 };
+                        break;
+                    case 'LEFT':
+                        eye1 = { x: cx - 2, y: cy - eyeOffset };
+                        eye2 = { x: cx - 2, y: cy + eyeOffset };
+                        break;
+                    case 'RIGHT':
+                        eye1 = { x: cx + 2, y: cy - eyeOffset };
+                        eye2 = { x: cx + 2, y: cy + eyeOffset };
+                        break;
+                }
+
+                // 白眼
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(eye1.x, eye1.y, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(eye2.x, eye2.y, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 瞳孔
+                ctx.fillStyle = '#111';
+                ctx.beginPath();
+                ctx.arc(eye1.x, eye1.y, 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(eye2.x, eye2.y, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 粒子
+            for (const p of particles) {
+                ctx.fillStyle = p.color.replace(')', `, ${p.life})`).replace('rgb', 'rgba');
+                if (p.color.startsWith('#')) {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                }
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function roundRect(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        // 动画帧（用于粒子）
+        function animationFrame() {
+            if (particles.length > 0) {
+                updateParticles();
+                draw();
+            }
+            if (gameRunning || particles.length > 0) {
+                requestAnimationFrame(animationFrame);
+            }
+        }
+
+        // 游戏循环
+        function startGameLoop() {
+            if (gameLoopId) clearInterval(gameLoopId);
+            gameLoopId = setInterval(() => {
+                step();
+            }, currentMap.speed);
+        }
+
+        function startGame() {
+            // 重置
+            mapNumber = 1;
+            score = 0;
+            transitioning = false;
+            gameRunning = true;
+            mapIndicator.textContent = '🗺️ 地图 1';
+            initMap(MAP1);
+            container.classList.remove('transitioning', 'map2-entering');
+            overlayMessage.className = 'overlay-message';
+            overlaySubtitle.className = 'overlay-subtitle';
+            btnStart.style.display = 'none';
+            overlay.style.pointerEvents = 'none';
+            updateUI();
+            draw();
+            startGameLoop();
+            requestAnimationFrame(animationFrame);
+
+            // 计时器
+            startTime = Date.now();
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(updateTimer, 200);
+        }
+
+        // ==================== 键盘控制 ====================
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning || transitioning) return;
+
+            const key = e.key.toLowerCase();
+            const opposites = {
+                'w': 'DOWN', 's': 'UP', 'a': 'RIGHT', 'd': 'LEFT',
+                'arrowup': 'DOWN', 'arrowdown': 'UP', 'arrowleft': 'RIGHT', 'arrowright': 'LEFT',
+            };
+
+            let newDir = null;
+            if (key === 'w' || key === 'arrowup') newDir = 'UP';
+            if (key === 's' || key === 'arrowdown') newDir = 'DOWN';
+            if (key === 'a' || key === 'arrowleft') newDir = 'LEFT';
+            if (key === 'd' || key === 'arrowright') newDir = 'RIGHT';
+
+            if (newDir && opposites[key] !== direction) {
+                nextDirection = newDir;
+            }
+
+            // 防止页面滚动
+            if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+                e.preventDefault();
+            }
+        });
+
+        // ==================== 初始渲染 ====================
+        initMap(MAP1);
+        draw();
+    </script>
+</body>
+</html>

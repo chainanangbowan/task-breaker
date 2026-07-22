@@ -1,0 +1,266 @@
+[
+  {
+    "id": "c938db288fee4f",
+    "title": "去楼下吃晚饭",
+    "guidance": "决定吃哪种菜系",
+    "steps": [
+      {
+        "text": "决定今晚想吃什么类型的菜",
+        "done": false
+      },
+      {
+        "text": "浏览手机美食APP找灵感",
+        "done": false
+      },
+      {
+        "text": "穿上外出的衣服",
+        "done": false
+      },
+      {
+        "text": "拿起钱包和手机",
+        "done": false
+      },
+      {
+        "text": "下楼去找餐厅",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 18:38:56"
+  },
+  {
+    "id": "f48a53c1117941",
+    "title": "通过任务拆分助手获得全新的效率体验",
+    "guidance": "选择一个日常任务开始拆分",
+    "steps": [
+      {
+        "text": "选择一个日常任务",
+        "done": false
+      },
+      {
+        "text": "打开任务拆分助手应用",
+        "done": false
+      },
+      {
+        "text": "输入你的任务",
+        "done": false
+      },
+      {
+        "text": "应用帮你自动拆分为一个一个的小步骤",
+        "done": false
+      },
+      {
+        "text": "开始执行第一步吧",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 18:36:13"
+  },
+  {
+    "id": "47f3ef9ed66d41",
+    "title": "弹吉他",
+    "guidance": "选择一首喜欢的歌曲开始学",
+    "steps": [
+      {
+        "text": "选择一首简单的歌曲",
+        "done": true
+      },
+      {
+        "text": "找教学视频看一遍",
+        "done": true
+      },
+      {
+        "text": "搜索相关教学视频",
+        "done": true
+      },
+      {
+        "text": "打开视频网站",
+        "done": true
+      },
+      {
+        "text": "启动浏览器程序",
+        "done": true
+      },
+      {
+        "text": "输入视频网站网址",
+        "done": false
+      },
+      {
+        "text": "按下回车键加载页面",
+        "done": false
+      },
+      {
+        "text": "输入关键词搜索教学视频",
+        "done": false
+      },
+      {
+        "text": "浏览搜索结果筛选合适视频",
+        "done": false
+      },
+      {
+        "text": "选择一个评价高的视频",
+        "done": false
+      },
+      {
+        "text": "从头到尾观看视频",
+        "done": false
+      },
+      {
+        "text": "跟着视频弹第一个和弦",
+        "done": false
+      },
+      {
+        "text": "练习手指按弦的力度",
+        "done": false
+      },
+      {
+        "text": "用手指轻触琴弦感受压力",
+        "done": false
+      },
+      {
+        "text": "逐渐增加手指按弦力度",
+        "done": false
+      },
+      {
+        "text": "注意听音变化调整力度",
+        "done": false
+      },
+      {
+        "text": "反复练习直至力度适宜",
+        "done": false
+      },
+      {
+        "text": "轻轻按下琴弦并听音",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 17:44:39"
+  },
+  {
+    "id": "9250512fe9c047",
+    "title": "看一本书",
+    "guidance": "选择一个感兴趣的书籍分类",
+    "steps": [
+      {
+        "text": "挑选一本书",
+        "done": false
+      },
+      {
+        "text": "确定感兴趣的书籍类型",
+        "done": false
+      },
+      {
+        "text": "浏览图书馆或书店的相应分类",
+        "done": false
+      },
+      {
+        "text": "阅读书籍简介和评价",
+        "done": false
+      },
+      {
+        "text": "选择评分高且简介吸引的书籍",
+        "done": false
+      },
+      {
+        "text": "坐在舒适的椅子上",
+        "done": false
+      },
+      {
+        "text": "打开书的第一页",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 16:36:20"
+  },
+  {
+    "id": "9a7a949d03b045",
+    "title": "啊米诺斯",
+    "guidance": "请描述具体目标或任务",
+    "steps": [
+      {
+        "text": "明确想做的具体任务",
+        "done": false
+      },
+      {
+        "text": "写下任务目标和预期结果",
+        "done": false
+      },
+      {
+        "text": "开始第一步的具体行动",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 16:36:08"
+  },
+  {
+    "id": "40037624ca8746",
+    "title": "一得阁拉米",
+    "guidance": null,
+    "steps": [
+      {
+        "text": "打开一得阁官方网站，搜索『拉米配方』",
+        "done": false
+      },
+      {
+        "text": "\"准备好面粉、糖、发酵粉、水等按照网站给出的比例称量材料\"",
+        "done": false
+      },
+      {
+        "text": "将材料混合均匀  揉成面团  静置1",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 16:35:53"
+  },
+  {
+    "id": "186c5f0cdfa44e",
+    "title": "说的道理",
+    "guidance": null,
+    "steps": [
+      {
+        "text": "草饲你的马",
+        "done": false
+      },
+      {
+        "text": "啊米浴说的道理",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 14:21:56"
+  },
+  {
+    "id": "bc47be41575d40",
+    "title": "策划一场周末露营",
+    "guidance": null,
+    "steps": [
+      {
+        "text": "确定露营的具体日期和地点并标记在日历上",
+        "done": true
+      },
+      {
+        "text": "查询该地点的天气预报并在备忘录中标注关键信息如温度和风速",
+        "done": true
+      },
+      {
+        "text": "列出需要携带的装备如帐篷睡袋和食物并在清单应用中创建一个清单",
+        "done": true
+      },
+      {
+        "text": "吃午饭",
+        "done": true
+      }
+    ],
+    "created_at": "2026-07-22 12:26:21"
+  },
+  {
+    "id": "b43f65b639da45",
+    "title": "策划一场周末露营",
+    "guidance": null,
+    "steps": [
+      {
+        "text": "{\"guidance\":\"\",\"steps\":[\"打开手机日历   创建一个露营活动提醒\",\",\"打开地图应用   查找附近的露营地点   记录下\",\"   列一张清单   列出露营需要带的物品   最近确认一遍\"]}",
+        "done": false
+      }
+    ],
+    "created_at": "2026-07-22 12:08:41"
+  }
+]

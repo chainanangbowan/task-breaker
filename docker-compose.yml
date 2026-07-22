@@ -1,0 +1,35 @@
+version: "3.8"
+
+services:
+  task-breaker:
+    build: ./task-breaker
+    container_name: task-breaker
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - taskbreaker-data:/app/data
+    environment:
+      - TZ=Asia/Shanghai
+
+  # 聊天机器人项目占位 — 写好后告诉我目录和端口
+  # chat-bot:
+  #   build: ./chat-bot
+  #   container_name: chat-bot
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8000:8000"
+
+  nginx:
+    image: nginx:alpine
+    container_name: taskbreaker-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - task-breaker
+
+volumes:
+  taskbreaker-data:
