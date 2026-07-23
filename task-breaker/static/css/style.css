@@ -59,7 +59,7 @@ body {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  transition: flex .5s cubic-bezier(.4,0,.2,1);
+  /* 不再做切换动画——让页面瞬间切换 */
   display: flex;
   flex-direction: column;
   position: relative;
