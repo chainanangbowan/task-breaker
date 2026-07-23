@@ -130,10 +130,6 @@
     });
   });
 
-  // 初始化当前模式
-  const initMode = localStorage.getItem('tb-mode') || 'split';
-  switchMode(initMode);
-
   // ---- 计时器 ----
   const timerDisplay = document.getElementById('timerDisplay');
   const btnTimerStart = document.getElementById('btnTimerStart');
@@ -147,6 +143,10 @@
     running: false,
     intervalId: null,
   };
+
+  // 初始化当前模式（必须放在 timerState 声明之后，否则 switchMode 访问 timerState 会触发 TDZ）
+  const initMode = localStorage.getItem('tb-mode') || 'split';
+  switchMode(initMode);
 
   // 计时器右侧待办列表
   let timerTodos = [];
@@ -166,7 +166,8 @@
     const el = document.getElementById('timerTodoList');
     if (!el) return;
     el.innerHTML = timerTodos.map((t, i) => {
-      const stepsHtml = (t.steps && t.steps.length)
+      const hasSteps = t.steps && t.steps.length;
+      const stepsHtml = hasSteps
         ? `<div class="timer-steps-list">${t.steps.map((s, si) =>
           `<div class="timer-step-row" data-idx="${i}" data-si="${si}">
             <span class="timer-step-text">• ${escHtml(s.text)}</span>

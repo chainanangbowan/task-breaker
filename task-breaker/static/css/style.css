@@ -51,25 +51,18 @@ body {
   overflow: hidden;
   transition: background .4s ease;
 }
-.app-layout[data-active="split"]    { background: #fff8f1; }
-.app-layout[data-active="quadrant"] { background: #faf7ff; }
-.app-layout[data-active="timer"]    { background: #f3fbf7; }
+.app-layout[data-active="split"]    { background: #fff9f4; }
+.app-layout[data-active="quadrant"] { background: #fbf9ff; }
+.app-layout[data-active="timer"]    { background: #f5fdf9; }
 
 .app-mode {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  transition: flex .5s cubic-bezier(.4,0,.2,1), opacity .3s ease;
+  transition: flex .5s cubic-bezier(.4,0,.2,1);
   display: flex;
   flex-direction: column;
   position: relative;
-}
-.app-layout.switching .app-mode[data-current="true"] .mode-stage {
-  opacity: 0.5;
-  transition: opacity .3s ease;
-}
-.app-mode .mode-stage {
-  transition: opacity .3s ease;
 }
 
 .app-layout[data-active="split"]    .mode-split     { flex-basis: 100%; }
@@ -84,28 +77,28 @@ body {
 .app-layout[data-active="timer"]    .mode-quadrant  { flex-basis: var(--strip-w); }
 .app-layout[data-active="timer"]    .mode-timer     { flex-basis: 100%; }
 
-/* 窄条背景色 */
-.app-layout[data-active="quadrant"] .mode-split,
-.app-layout[data-active="timer"]    .mode-split {
-  background: linear-gradient(180deg, #f97316 0%, #ea580c 100%);
+/* 窄条背景色（按文档顺序决定显示：split 在最左/最远，quadrant 中间，timer 最右） */
+.app-mode:not([data-current="true"]) {
+  background: linear-gradient(180deg, #f97316, #ea580c);
 }
-.app-layout[data-active="split"]    .mode-quadrant,
-.app-layout[data-active="timer"]    .mode-quadrant {
-  background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+.app-mode:not([data-current="true"])[data-mode="quadrant"] {
+  background: linear-gradient(180deg, #8b5cf6, #7c3aed);
 }
-.app-layout[data-active="split"]    .mode-timer,
-.app-layout[data-active="quadrant"] .mode-timer {
-  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+.app-mode:not([data-current="true"])[data-mode="timer"] {
+  background: linear-gradient(180deg, #10b981, #059669);
+}
+.app-mode[data-current="true"] {
+  background: transparent;
 }
 .app-mode:not([data-current="true"]):hover { filter: brightness(1.08); }
 .app-mode:not([data-current="true"]) { cursor: pointer; }
 
-/* 窄条内的内容（隐藏 stage、只显示竖排标签） */
 .mode-stage {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
