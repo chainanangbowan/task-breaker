@@ -24,6 +24,46 @@ os.makedirs(DATA_DIR, exist_ok=True)
 DATA_FILE   = os.path.join(DATA_DIR, "tasks.db")
 CONFIG_FILE = os.path.join(BASE_DIR, ".server_config.json")
 
+# ===================== 访客模式限流 =====================
+from collections import defaultdict
+# 访客公用 Key —— 仅限 DeepSeek-R1-0528-Qwen3-8B / Qwen3-8B 两个免费模型
+# 用户新建，请勿挪作他用
+GUEST_API_KEY  = os.environ.get("TB_GUEST_KEY", "sk-wtfmritfkirzmokyxteospqmxsovvpufkopqlplslmxhaxly")
+GUEST_MODEL    = "Qwen/Qwen3-8B"
+GUEST_ALLOWED_MODELS = {
+    "Qwen/Qwen3-8B",
+    "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+}
+GUEST_DAILY_IP   = 10     # 每 IP 每天最多 10 次
+GUEST_DAILY_TOT  = 1000   # 全服务器每天最多 1000 次
+GUEST_RPM        = 3      # 每 IP 每分钟
+GUEST_MAX_INPUT  = 5000   # 单次输入最大字符
+GUEST_MAX_TOKENS = 1000   # 模型最大输出 tokens
+GUEST_TIMEOUT    = 30     # 请求超时(秒)
+
+_guest_log = defaultdict(list)  # IP -> [timestamp, ...]
+
+def guest_rate_check(ip: str) -> tuple:
+    """返回 (ok, err_msg)"""
+    now = time.time()
+    # 清理过期
+    for k in list(_guest_log.keys()):
+        _guest_log[k] = [t for t in _guest_log[k] if now - t < 86400]
+        if not _guest_log[k]:
+            del _guest_log[k]
+    total = sum(len(v) for v in _guest_log.values())
+    if total >= GUEST_DAILY_TOT:
+        return False, "全服务器今日免费额度已用完，请明日再试"
+    ip_day = _guest_log[ip]
+    if len(ip_day) >= GUEST_DAILY_IP:
+        return False, f"本IP今日已用完{GUEST_DAILY_IP}次免费额度，请明日再试或配置自己的API Key"
+    ip_min = [t for t in ip_day if now - t < 60]
+    if len(ip_min) >= GUEST_RPM:
+        wait = int(60 - (now - min(ip_min)))
+        return False, f"请等待{wait}秒后再试（每分钟最多{GUEST_RPM}次）"
+    _guest_log[ip].append(now)
+    return True, ""
+
 # ===================== 服务商预设 =====================
 PROVIDERS = {
     "deepseek": {
@@ -259,7 +299,23 @@ SYSTEM_PROMPT = """你是一个"从想到做的教练"。用户说一件想做�
    - 复杂（如"开发一个外卖 App"）：5~7 步
 
 ## 输出格式（只此一种，别无他物）
-{"guidance":"方向建议或空字符串","steps":["步骤1","步骤2",...]}"""
+
+你的回复**只能是一个完整的 JSON 对象**,不要在它前面/后面加任何字符(无注释、无解释、无代码块)。
+
+{"guidance":"方向建议或空字符串","steps":["步骤1","步骤2",...]}
+
+**JSON 完整性铁律(违反即算错)**：
+1. 每步必须用英文双引号 `"` 包裹,相临步骤之间必须有且仅有一个半角逗号 `,`
+2. steps 数组里**绝对不允许**：
+   - 空字符串 `""`(即使你"想删一步",也要把它从数组里删,不能留空壳)
+   - 单独的 `,` 项
+   - 多余的尾随逗号(`[..., "step3"]` 后不能再 `,`)
+3. guidance 字段的值如果是空,就严格写 `""`,**不要省略这个字段**
+4. 整个 JSON 的开头必须是 `{`,结尾必须是 `}`,且必须一一闭合。不要在数组或对象后面再追加任何 `]` `}` 之类的垃圾
+5. 不要用 ```json``` 等任何 Markdown 标记包裹
+
+如果不小心写出了破 JSON,你的输出是废的,所以每写完一步都要在心里检查一遍:有没多余 `,`?有没丢 `,`?有没多余 `,}}`?
+"""
 
 USER_PROMPT_TEMPLATE = """用户想做的事：{title}
 
@@ -368,6 +424,19 @@ def _parse(raw: str):
         except Exception:
             pass
 
+    # L5.6: 引号捞取——模型返回语法错误(多 } ,,)" 等)但中文步骤文本还在引号里
+    quoted = re.findall(r'"([^"]{5,300})"', text)
+    steps = []
+    for s in quoted:
+        s2 = s.strip()
+        # 必须有中文(至少2个汉字)且长度够才像步骤
+        if not re.search(r'[\u4e00-\u9fff]{2,}', s2):
+            continue
+        if s2 not in steps:
+            steps.append(s2)
+    if 2 <= len(steps) <= 12:
+        return steps, ""
+
     # L6: 按行/编号提取
     lines = []
     for line in text.split("\n"):
@@ -406,6 +475,9 @@ def _call_llm(messages, temperature=0.7, max_tokens=1000, timeout=45):
         raise RuntimeError("接口地址未配置")
     if not model:
         raise RuntimeError("未选择模型")
+    # 访客 Key 只能调用白名单模型
+    if api_key == GUEST_API_KEY and model not in GUEST_ALLOWED_MODELS:
+        raise RuntimeError(f"该 Key 仅限指定模型使用")
 
     url = f"{base_url}/v1/chat/completions"
     payload = {
@@ -439,15 +511,21 @@ def _call_llm(messages, temperature=0.7, max_tokens=1000, timeout=45):
 
     return resp.json()
 
-def break_task(title: str):
+def break_task(title: str, guest_mode: bool = False):
     cfg = get_config()
-    print(f"[API] provider={cfg['provider']} model={cfg['model']} task='{title[:30]}'")
+    if guest_mode:
+        # 访客模式：忽略用户配置，用服务器公用 Key + 固定模型
+        cfg = {**cfg, "api_key": GUEST_API_KEY, "base_url": "https://api.siliconflow.cn",
+               "model": GUEST_MODEL, "provider": "siliconflow"}
+    print(f"[API] provider={cfg['provider']} model={cfg['model']} guest={guest_mode} task='{title[:30]}'")
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user",   "content": USER_PROMPT_TEMPLATE.format(title=title)},
     ]
-    data = _call_llm(messages, temperature=0.8, max_tokens=1000, timeout=45)
+    max_tk = GUEST_MAX_TOKENS if guest_mode else 1000
+    timeout = GUEST_TIMEOUT if guest_mode else 45
+    data = _call_llm(messages, temperature=0.8, max_tokens=max_tk, timeout=timeout)
 
     if not data.get("choices"):
         raise RuntimeError("API 响应缺少 choices 字段")
@@ -457,9 +535,13 @@ def break_task(title: str):
     steps, guidance = _parse(raw)
     return steps, guidance
 
-def test_connection() -> dict:
+def test_connection(guest_mode: bool = False) -> dict:
     """验证配置是否有效（轻量调用）"""
-    cfg = get_config()
+    if guest_mode:
+        cfg = {"provider": "siliconflow", "base_url": "https://api.siliconflow.cn",
+               "model": GUEST_MODEL, "api_key": GUEST_API_KEY}
+    else:
+        cfg = get_config()
     if not cfg.get("api_key"):
         return {"ok": False, "error": "请先填写 API Key"}
     if not cfg.get("base_url"):
@@ -473,14 +555,23 @@ def test_connection() -> dict:
     ]
     t0 = time.time()
     try:
-        data = _call_llm(messages, temperature=0, max_tokens=8, timeout=15)
+        timeout = 15 if not guest_mode else 10
+        data = _call_llm(messages, temperature=0, max_tokens=8, timeout=timeout)
         if not data.get("choices"):
             return {"ok": False, "error": "响应缺少 choices"}
         reply = (data["choices"][0]["message"].get("content") or "").strip()
         ms = int((time.time() - t0) * 1000)
-        return {"ok": True, "latency_ms": ms, "reply": reply[:80]}
+        return {
+            "ok": True,
+            "latency_ms": ms,
+            "reply": reply[:80],
+            "provider": cfg["provider"],
+            "model": cfg["model"],
+            "guest_mode": guest_mode,
+        }
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": str(e),
+                "provider": cfg["provider"], "model": cfg["model"], "guest_mode": guest_mode}
 
 # ===================== 路由 =====================
 @app.route("/")
@@ -574,7 +665,8 @@ def api_config():
 
 @app.route("/api/test", methods=["POST"])
 def api_test():
-    return jsonify(test_connection())
+    data = request.get_json() or {}
+    return jsonify(test_connection(guest_mode=bool(data.get("guest_mode"))))
 
 @app.route("/api/tasks", methods=["GET"])
 def api_get_tasks():
@@ -586,11 +678,24 @@ def api_create_task():
     title = (data.get("title") or "").strip()
     if not title:
         return jsonify({"error": "请输入要做的事"}), 400
+
+    guest_mode = bool(data.get("guest_mode"))
+
+    if guest_mode:
+        if len(title) > GUEST_MAX_INPUT:
+            return jsonify({"error": f"访客模式下输入不能超过{GUEST_MAX_INPUT}字"}), 400
+        ip = request.remote_addr or "127.0.0.1"
+        ok, err = guest_rate_check(ip)
+        if not ok:
+            used = len(_guest_log[ip])
+            remaining = GUEST_DAILY_IP - used
+            return jsonify({"error": err, "remaining": remaining, "code": "GUEST_LIMIT"}), 429
+
     if len(title) > 300:
         return jsonify({"error": "描述太长了，精简一下"}), 400
 
     try:
-        steps, guidance = break_task(title)
+        steps, guidance = break_task(title, guest_mode=guest_mode)
     except RuntimeError as e:
         msg = str(e)
         code = "NO_KEY" if msg == "API_KEY_MISSING" else "AI_FAIL"
@@ -906,6 +1011,22 @@ def api_quadrant_classify():
         conn.commit()
     print(f"[QUADRANT] 新增 {len(saved)} 条，跳过重复 {skipped} 条")
     return jsonify({"items": saved})
+
+# ===================== 访客限额查询 =====================
+@app.route("/api/guest/quota")
+def api_guest_quota():
+    ip = request.remote_addr or "127.0.0.1"
+    now = time.time()
+    ip_used = len([t for t in _guest_log[ip] if now - t < 86400])
+    total_used = sum(len([t for t in v if now - t < 86400]) for v in _guest_log.values())
+    return jsonify({
+        "ip_used": ip_used,
+        "ip_limit": GUEST_DAILY_IP,
+        "total_used": total_used,
+        "total_limit": GUEST_DAILY_TOT,
+        "rpm": GUEST_RPM,
+        "max_input": GUEST_MAX_INPUT,
+    })
 
 # ===================== 启动 =====================
 if __name__ == "__main__":
