@@ -8,77 +8,171 @@
 </head>
 <body>
 
-<div class="app">
+<!-- ================== 三模式容器 ================== -->
+<div class="app-layout" id="appLayout" data-active="split">
 
-  <header class="topbar">
-    <div class="topbar-left">
-      <span class="logo-icon">✂</span>
-      <h1 class="logo-text">任务拆分助手</h1>
-    </div>
-    <div class="topbar-right">
-      <div class="theme-switch" id="themeSwitch" title="切换主题色">
-        <button class="theme-dot orange active" data-theme="orange" title="橙色"></button>
-        <button class="theme-dot purple" data-theme="purple" title="紫色"></button>
-        <button class="theme-dot green"  data-theme="green"  title="绿色"></button>
+  <!-- ====== 模式 1：拆分（橙色）====== -->
+  <section class="app-mode mode-split" data-mode="split">
+    <div class="mode-stage">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="logo-icon">✂</span>
+          <h1 class="logo-text">任务拆分助手</h1>
+        </div>
+        <div class="topbar-right">
+          <div class="mode-switch" data-instance="1">
+            <button class="mode-btn active" data-mode="split"     style="--c:#f97316">拆分</button>
+            <button class="mode-btn"        data-mode="quadrant" style="--c:#8b5cf6">象限</button>
+            <button class="mode-btn"        data-mode="timer"    style="--c:#10b981">计时</button>
+          </div>
+          <button class="topbar-btn" id="btnSettings" title="API 设置">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="tagline">
+        <p>不只是记任务，而是帮你<span class="hl">看清每一步</span></p>
+      </section>
+
+      <section class="input-zone">
+        <div class="input-wrap">
+          <input type="text" id="taskInput" class="task-input" placeholder="说一件你想做、但还没动手的事…" autocomplete="off" maxlength="300">
+          <button id="splitBtn" class="btn-split">⚡ AI 拆分</button>
+          <button id="confirmBtn" class="btn-confirm">确认</button>
+        </div>
+        <div class="quick-chips" id="quickChips">
+          <button class="chip" data-text="策划一场周末露营">⛺ 策划一场周末露营</button>
+          <button class="chip" data-text="用 Flutter 开发一个记账 App">📱 用 Flutter 开发记账 App</button>
+          <button class="chip" data-text="三个月内学会弹吉他">🎸 三个月学会弹吉他</button>
+          <button class="chip" data-text="为妈妈准备一件生日礼物">🎁 给妈妈准备生日礼物</button>
+        </div>
+        <div class="ai-hint" id="aiHint">已配置 API，可悬停步骤使用 <span class="hl">⚡ 进一步拆分</span> 让 AI 帮忙</div>
+      </section>
+
+      <div class="skeleton" id="skeleton" style="display:none">
+        <div class="skeleton-bar" style="width:60%"></div>
+        <div class="skeleton-bar" style="width:80%"></div>
+        <div class="skeleton-bar" style="width:45%"></div>
+        <div class="skeleton-bar" style="width:70%"></div>
+        <p class="skeleton-hint">AI 正在帮忙拆分这个步骤…</p>
       </div>
-      <button class="topbar-btn" id="btnSettings" title="API 设置">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-    </div>
-  </header>
 
-  <section class="tagline">
-    <p>不只是记任务，而是帮你<span class="hl">看清每一步</span></p>
-  </section>
+      <section class="task-feed" id="taskFeed"></section>
 
-  <!-- 主输入区 -->
-  <section class="input-zone">
-    <div class="input-wrap">
-      <input type="text" id="taskInput" class="task-input"
-        placeholder="说一件你想做、但还没动手的事…"
-        autocomplete="off" maxlength="300">
-      <button id="splitBtn" class="btn-split">⚡ AI 拆分</button>
-      <button id="confirmBtn" class="btn-confirm">确认</button>
-    </div>
-    <div class="quick-chips" id="quickChips">
-      <button class="chip" data-text="策划一场周末露营">⛺ 策划一场周末露营</button>
-      <button class="chip" data-text="用 Flutter 开发一个记账 App">📱 用 Flutter 开发记账 App</button>
-      <button class="chip" data-text="三个月内学会弹吉他">🎸 三个月学会弹吉他</button>
-      <button class="chip" data-text="为妈妈准备一件生日礼物">🎁 给妈妈准备生日礼物</button>
-    </div>
-    <div class="ai-hint" id="aiHint">
-      已配置 API，可悬停步骤使用 <span class="hl">⚡ 进一步拆分</span> 让 AI 帮忙
+      <div class="empty-state" id="emptyState">
+        <div class="empty-visual">
+          <span class="empty-num">01</span>
+          <span class="empty-num">02</span>
+          <span class="empty-num">03</span>
+        </div>
+        <p class="empty-title">还没有任务</p>
+        <p class="empty-desc">在上面写下想做的事，点「确认」开始</p>
+      </div>
+
+      <div class="snack" id="snack"></div>
     </div>
   </section>
 
-  <!-- 加载态 -->
-  <div class="skeleton" id="skeleton" style="display:none">
-    <div class="skeleton-bar" style="width:60%"></div>
-    <div class="skeleton-bar" style="width:80%"></div>
-    <div class="skeleton-bar" style="width:45%"></div>
-    <div class="skeleton-bar" style="width:70%"></div>
-    <p class="skeleton-hint">AI 正在帮忙拆分这个步骤…</p>
-  </div>
-
-  <!-- 任务列表 -->
-  <section class="task-feed" id="taskFeed"></section>
-
-  <!-- 空状态 -->
-  <div class="empty-state" id="emptyState">
-    <div class="empty-visual">
-      <span class="empty-num">01</span>
-      <span class="empty-num">02</span>
-      <span class="empty-num">03</span>
+  <!-- ====== 模式 2：象限（紫色）====== -->
+  <section class="app-mode mode-quadrant" data-mode="quadrant">
+    <div class="mode-stage">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="logo-icon">▦</span>
+          <h1 class="logo-text">四象限</h1>
+        </div>
+        <div class="topbar-right">
+          <div class="mode-switch" data-instance="2">
+            <button class="mode-btn" data-mode="split"     style="--c:#f97316">拆分</button>
+            <button class="mode-btn active" data-mode="quadrant" style="--c:#8b5cf6">象限</button>
+            <button class="mode-btn" data-mode="timer"    style="--c:#10b981">计时</button>
+          </div>
+        </div>
+      </header>
+      <div class="quadrant-page">
+        <div class="quadrant-head">
+          <h2 class="page-title">紧急 — 重要四象限</h2>
+          <button class="btn-ai-fill" id="btnQuadrantAI">⚡ AI 填写</button>
+        </div>
+        <p class="page-sub">把要做的事分到四类里，决定先后顺序</p>
+        <div class="quadrant">
+          <div class="q-axis q-axis-y">紧<br>急<br>↑</div>
+          <div class="q-grid">
+            <div class="q-cell q-cell-1">
+              <div class="q-cell-head"><span class="q-label">不重要 · 紧急</span><button class="q-add" data-q="1">+</button></div>
+              <div class="q-items" data-q="1"></div>
+            </div>
+            <div class="q-cell q-cell-2">
+              <div class="q-cell-head"><span class="q-label">重要 · 紧急</span><button class="q-add" data-q="2">+</button></div>
+              <div class="q-items" data-q="2"></div>
+            </div>
+            <div class="q-cell q-cell-3">
+              <div class="q-cell-head"><span class="q-label">不重要 · 不紧急</span><button class="q-add" data-q="3">+</button></div>
+              <div class="q-items" data-q="3"></div>
+            </div>
+            <div class="q-cell q-cell-4">
+              <div class="q-cell-head"><span class="q-label">重要 · 不紧急</span><button class="q-add" data-q="4">+</button></div>
+              <div class="q-items" data-q="4"></div>
+            </div>
+          </div>
+          <div class="q-axis q-axis-x">重要 →</div>
+        </div>
+      </div>
     </div>
-    <p class="empty-title">还没有任务</p>
-    <p class="empty-desc">在上面写下想做的事，点「确认」开始</p>
-  </div>
+  </section>
 
-  <div class="snack" id="snack"></div>
+  <!-- ====== 模式 3：计时（绿色）====== -->
+  <section class="app-mode mode-timer" data-mode="timer">
+    <div class="mode-stage">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="logo-icon">⏱</span>
+          <h1 class="logo-text">计时器</h1>
+        </div>
+        <div class="topbar-right">
+          <div class="mode-switch" data-instance="3">
+            <button class="mode-btn" data-mode="split"     style="--c:#f97316">拆分</button>
+            <button class="mode-btn" data-mode="quadrant" style="--c:#8b5cf6">象限</button>
+            <button class="mode-btn active" data-mode="timer" style="--c:#10b981">计时</button>
+          </div>
+        </div>
+      </header>
+      <div class="timer-page">
+        <div class="timer-left">
+          <h2 class="page-title">专注计时</h2>
+          <div class="timer-display" id="timerDisplay">00:00</div>
+          <div class="timer-presets" id="timerPresets">
+            <span class="preset-group-label">分钟</span>
+            <button class="preset" data-sec="60">1 分</button>
+            <button class="preset" data-sec="180">3 分</button>
+            <button class="preset" data-sec="300">5 分</button>
+            <button class="preset" data-sec="600">10 分</button>
+            <button class="preset" data-sec="900">15 分</button>
+            <button class="preset" data-sec="1500">25 分</button>
+            <span class="preset-group-label">小时</span>
+            <button class="preset" data-sec="3600">1 小时</button>
+            <button class="preset" data-sec="7200">2 小时</button>
+            <button class="preset" data-sec="10800">3 小时</button>
+          </div>
+          <div class="timer-actions">
+            <button class="btn-timer primary" id="btnTimerStart">开始</button>
+            <button class="btn-timer" id="btnTimerPause" style="display:none">暂停</button>
+            <button class="btn-timer" id="btnTimerReset">重置</button>
+          </div>
+        </div>
+        <div class="timer-right">
+          <h2 class="page-title-sm">待办事项</h2>
+          <button class="btn-ai-fill btn-ai-small" id="btnTimerImport" style="--bg:var(--green);--bg-h:#059669;margin:0 auto 12px">📋 导入拆分任务</button>
+          <div class="timer-todo-list" id="timerTodoList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-</div><!-- /app -->
+</div><!-- /app-layout -->
 
-<!-- 设置抽屉 -->
+<!-- 设置抽屉（共享） -->
 <div class="drawer-mask" id="drawerMask"></div>
 <aside class="drawer" id="drawer">
   <div class="drawer-head">
@@ -120,7 +214,7 @@
   </div>
 </aside>
 
-<!-- ==== 模板 ==== -->
+<!-- 模板 -->
 <template id="tplCard">
   <article class="card">
     <header class="card-head">

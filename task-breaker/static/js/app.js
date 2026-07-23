@@ -71,36 +71,374 @@
     config()          { return this.req('/api/config'); },
     saveConfig(d)     { return this.req('/api/config', { method:'POST', body:JSON.stringify(d) }); },
     test()            { return this.req('/api/test', { method:'POST' }); },
+    // 象限
+    quadrant()        { return this.req('/api/quadrant'); },
+    quadrantAdd(t,q)  { return this.req('/api/quadrant', { method:'POST', body:JSON.stringify({text:t, quadrant:q}) }); },
+    quadrantDel(id)   { return this.req(`/api/quadrant/${id}`, { method:'DELETE' }); },
+    quadrantClassify(){ return this.req('/api/quadrant/classify', { method:'POST' }); },
   };
 
-  // ---- Theme switcher ----
-  // 三个色板：橙色是当前主色，紫色/绿色已接入但完整设计待补
-  const THEME_PALETTE = {
-    orange: { accent: '#f97316', accentH: '#ea580c', accentBg: '#fff7ed' },
-    purple: { accent: '#8b5cf6', accentH: '#7c3aed', accentBg: '#f5f3ff' },
-    green:  { accent: '#10b981', accentH: '#059669', accentBg: '#ecfdf5' },
+  // ---- 三模式切换 ----
+  const appLayout = document.getElementById('appLayout');
+
+  // 给每个 mode-stage 插入竖排标签（窄条状态显示用）
+  document.querySelectorAll('.app-mode').forEach(m => {
+    const stage = m.querySelector('.mode-stage');
+    if (stage && !stage.querySelector('.strip-label')) {
+      const lbl = document.createElement('div');
+      lbl.className = 'strip-label';
+      const mode = m.dataset.mode;
+      lbl.textContent = mode === 'split' ? '拆 分' : mode === 'quadrant' ? '象 限' : '计 时';
+      lbl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        switchMode(mode);
+      });
+      stage.appendChild(lbl);
+    }
+    // 窄条本体也可点击
+    m.addEventListener('click', () => {
+      if (m.dataset.current !== 'true') switchMode(m.dataset.mode);
+    });
+  });
+
+  function switchMode(mode) {
+    // 透明动画
+    appLayout.classList.add('switching');
+    setTimeout(() => appLayout.classList.remove('switching'), 500);
+    
+    appLayout.setAttribute('data-active', mode);
+    // 更新 data-current
+    document.querySelectorAll('.app-mode').forEach(m => {
+      m.dataset.current = (m.dataset.mode === mode) ? 'true' : 'false';
+    });
+    // 同步顶部三段开关（三个实例都更新）
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === mode);
+    });
+    // 计时器如果离开页面，暂停
+    if (mode !== 'timer' && timerState.running) {
+      pauseTimer();
+    }
+    localStorage.setItem('tb-mode', mode);
+  }
+
+  // 顶部三段开关
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      switchMode(b.dataset.mode);
+    });
+  });
+
+  // 初始化当前模式
+  const initMode = localStorage.getItem('tb-mode') || 'split';
+  switchMode(initMode);
+
+  // ---- 计时器 ----
+  const timerDisplay = document.getElementById('timerDisplay');
+  const btnTimerStart = document.getElementById('btnTimerStart');
+  const btnTimerPause = document.getElementById('btnTimerPause');
+  const btnTimerReset = document.getElementById('btnTimerReset');
+  const timerPresets = document.getElementById('timerPresets');
+
+  const timerState = {
+    total: 0,
+    remaining: 0,
+    running: false,
+    intervalId: null,
   };
 
-  function setTheme(name) {
-    const c = THEME_PALETTE[name];
-    if (!c) return;
-    const root = document.documentElement.style;
-    root.setProperty('--accent', c.accent);
-    root.setProperty('--accent-h', c.accentH);
-    root.setProperty('--accent-bg', c.accentBg);
-    localStorage.setItem('tb-theme', name);
-    document.querySelectorAll('.theme-dot').forEach(d => {
-      d.classList.toggle('active', d.dataset.theme === name);
+  // 计时器右侧待办列表
+  let timerTodos = [];
+
+  function stepTimeHint(text) {
+    // 根据步骤内容推测建议专注时长（秒）
+    const t = text.toLowerCase();
+    if (/下载|安装|打开|搜索|登录|注册|粘贴|复制/.test(t)) return 180;   // 3min
+    if (/阅读|看.*章|浏览|翻/.test(t)) return 600;                        // 10min
+    if (/练习|写.*码|开发|调试|配置/.test(t)) return 1500;                 // 25min
+    if (/学习|教程|课程|看.*视频/.test(t)) return 1500;                    // 25min
+    if (/整理|规划|计划|列.*清单/.test(t)) return 300;                     // 5min
+    return 600; // 默认 10min
+  }
+
+  function renderTimerTodos() {
+    const el = document.getElementById('timerTodoList');
+    if (!el) return;
+    el.innerHTML = timerTodos.map((t, i) => {
+      const stepsHtml = (t.steps && t.steps.length)
+        ? `<div class="timer-steps-list">${t.steps.map((s, si) =>
+          `<div class="timer-step-row" data-idx="${i}" data-si="${si}">
+            <span class="timer-step-text">• ${escHtml(s.text)}</span>
+            <button class="timer-step-quick" data-sec="${stepTimeHint(s.text)}" title="快捷计时">⏱ ${Math.round(stepTimeHint(s.text)/60)}分</button>
+          </div>`).join('')}</div>`
+        : '';
+      const collapsedClass = hasSteps && t.collapsed ? ' collapsed' : '';
+      const arrow = hasSteps ? '<span class="timer-todo-arrow">▼</span>' : '';
+      return `<div class="timer-todo-item${t.done ? ' done' : ''}${collapsedClass}" data-idx="${i}">
+        <div class="timer-todo-head">
+          <span class="timer-todo-dot"></span>
+          <span class="timer-todo-text">${escHtml(t.text)}</span>
+          ${arrow}
+        </div>
+        ${stepsHtml}
+      </div>`;
+    }).join('');
+
+    // 勾选完成
+    el.querySelectorAll('.timer-todo-dot').forEach(dot => {
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(dot.closest('.timer-todo-item').dataset.idx);
+        if (timerTodos[idx]) {
+          timerTodos[idx].done = !timerTodos[idx].done;
+          renderTimerTodos();
+        }
+      });
+    });
+    // 折叠/展开：点击标题行
+    el.querySelectorAll('.timer-todo-head').forEach(head => {
+      head.addEventListener('click', (e) => {
+        if (e.target.closest('.timer-todo-dot')) return;
+        const idx = Number(head.closest('.timer-todo-item').dataset.idx);
+        if (timerTodos[idx] && timerTodos[idx].steps && timerTodos[idx].steps.length) {
+          timerTodos[idx].collapsed = !timerTodos[idx].collapsed;
+          renderTimerTodos();
+        }
+      });
+    });
+    // 快捷计时
+    el.querySelectorAll('.timer-step-quick').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const sec = Number(btn.dataset.sec);
+        if (timerState.running) pauseTimer();
+        setTimer(sec);
+        startTimer();
+        showSnack(`已开始 ${Math.round(sec/60)} 分钟计时`);
+      });
+    });
+    // 点击步骤行也可以快捷计时
+    el.querySelectorAll('.timer-step-row').forEach(row => {
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('.timer-step-quick')) return;
+        const sec = Number(row.querySelector('.timer-step-quick').dataset.sec);
+        if (timerState.running) pauseTimer();
+        setTimer(sec);
+        startTimer();
+        showSnack(`已开始 ${Math.round(sec/60)} 分钟计时`);
+      });
     });
   }
 
-  document.querySelectorAll('.theme-dot').forEach(d => {
-    d.addEventListener('click', () => setTheme(d.dataset.theme));
+  const btnTimerImport = document.getElementById('btnTimerImport');
+  btnTimerImport.addEventListener('click', async () => {
+    try {
+      const ts = await api.tasks();
+      if (!ts.length) { showSnack('拆分中无任务', true); return; }
+      const newTodos = [];
+      for (const t of ts) {
+        if (!timerTodos.some(td => td.text === t.title)) {
+          newTodos.push({
+            text: t.title,
+            done: false,
+            steps: (t.steps || []).map(s => ({ text: s.text })),
+          });
+        }
+      }
+      if (!newTodos.length) { showSnack('没有新任务可导入'); return; }
+      timerTodos = [...timerTodos, ...newTodos];
+      renderTimerTodos();
+      showSnack(`已导入 ${newTodos.length} 个任务（含步骤）`);
+    } catch (e) { showSnack(e.message, true); }
   });
 
-  // 启动时恢复上次选择
-  const saved = localStorage.getItem('tb-theme') || 'orange';
-  setTheme(saved);
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function renderTimer() {
+    timerDisplay.textContent = formatTime(Math.max(0, timerState.remaining));
+    document.querySelectorAll('.preset').forEach(p => {
+      p.classList.toggle('active', !timerState.running && Number(p.dataset.sec) === timerState.total);
+    });
+  }
+
+  function setTimer(sec) {
+    timerState.total = sec;
+    timerState.remaining = sec;
+    timerState.running = false;
+    if (timerState.intervalId) { clearInterval(timerState.intervalId); timerState.intervalId = null; }
+    btnTimerStart.textContent = '开始';
+    btnTimerStart.classList.remove('running');
+    btnTimerPause.style.display = 'none';
+    renderTimer();
+  }
+
+  function startTimer() {
+    if (timerState.remaining <= 0) return;
+    timerState.running = true;
+    btnTimerStart.textContent = '运行中…';
+    btnTimerStart.classList.add('running');
+    btnTimerPause.style.display = '';
+    timerState.intervalId = setInterval(() => {
+      timerState.remaining--;
+      if (timerState.remaining <= 0) {
+        timerState.remaining = 0;
+        renderTimer();
+        pauseTimer();
+        timerDone();
+        return;
+      }
+      renderTimer();
+    }, 1000);
+    renderTimer();
+  }
+
+  function pauseTimer() {
+    timerState.running = false;
+    if (timerState.intervalId) { clearInterval(timerState.intervalId); timerState.intervalId = null; }
+    btnTimerStart.textContent = timerState.remaining < timerState.total ? '继续' : '开始';
+    btnTimerStart.classList.remove('running');
+    btnTimerPause.style.display = 'none';
+  }
+
+  function resetTimer() {
+    if (timerState.intervalId) { clearInterval(timerState.intervalId); }
+    setTimer(timerState.total || 0);
+  }
+
+  function timerDone() {
+    try {
+      // 简单反馈
+      showSnack('⏰ 时间到！');
+      // 简单声音（用 Audio API）
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 800;
+      osc.type = 'sine';
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+      osc.start();
+      osc.stop(ctx.currentTime + 1.2);
+    } catch (e) { /* 音频可能失败，忽略 */ }
+  }
+
+  // 预设时间按钮
+  timerPresets.addEventListener('click', (e) => {
+    const t = e.target.closest('.preset');
+    if (!t) return;
+    const sec = Number(t.dataset.sec);
+    if (timerState.running) pauseTimer();
+    setTimer(sec);
+  });
+
+  btnTimerStart.addEventListener('click', () => {
+    if (timerState.remaining <= 0 && timerState.total > 0) {
+      // 时间到后回到完整时间
+      setTimer(timerState.total);
+      return;
+    }
+    if (timerState.running) return;
+    startTimer();
+  });
+  btnTimerPause.addEventListener('click', pauseTimer);
+  btnTimerReset.addEventListener('click', resetTimer);
+
+  // 初始化显示
+  setTimer(0);
+  timerDisplay.textContent = '00:00';
+
+  // ---- 象限 ----
+  let quadrantItems = [];
+
+  async function loadQuadrant() {
+    try { quadrantItems = await api.quadrant(); } catch (_) { quadrantItems = []; }
+    renderQuadrant();
+  }
+
+  function renderQuadrant() {
+    for (let q = 1; q <= 4; q++) {
+      const el = document.querySelector(`.q-items[data-q="${q}"]`);
+      if (!el) continue;
+      const items = quadrantItems.filter(i => i.quadrant === q);
+      el.innerHTML = items.map(i =>
+        `<div class="q-item">
+          <span class="q-item-text">${escHtml(i.task_text)}</span>
+          <button class="q-item-kill" data-id="${i.id}" title="删除">×</button>
+        </div>`
+      ).join('');
+    }
+    // 删除按钮事件
+    document.querySelectorAll('.q-item-kill').forEach(b => {
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = b.dataset.id;
+        try {
+          await api.quadrantDel(id);
+          quadrantItems = quadrantItems.filter(i => i.id !== id);
+          renderQuadrant();
+        } catch (err) { showSnack(err.message, true); }
+      });
+    });
+  }
+
+  // + 号
+  document.querySelectorAll('.q-add').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const q = Number(btn.dataset.q);
+      const cell = btn.closest('.q-cell');
+      // 移除已有输入框
+      cell.querySelectorAll('.q-input-row').forEach(r => r.remove());
+      const row = document.createElement('div');
+      row.className = 'q-input-row';
+      const inp = document.createElement('input');
+      inp.className = 'q-input'; inp.placeholder = '输入一项…';
+      row.appendChild(inp);
+      cell.appendChild(row);
+      inp.focus();
+      const addItem = async () => {
+        const t = inp.value.trim(); if (!t) { row.remove(); return; }
+        try {
+          const item = await api.quadrantAdd(t, q);
+          quadrantItems.unshift(item);
+          renderQuadrant();
+        } catch (err) { showSnack(err.message, true); }
+        row.remove();
+      };
+      inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') addItem(); });
+      inp.addEventListener('blur', () => setTimeout(() => { if (row.parentNode) row.remove(); }, 200));
+    });
+  });
+
+  // AI 填写
+  const btnQuadrantAI = document.getElementById('btnQuadrantAI');
+  btnQuadrantAI.addEventListener('click', async () => {
+    if (!aiMode) { showSnack('请先配置 API Key', true); openDrawer(); return; }
+    btnQuadrantAI.disabled = true;
+    btnQuadrantAI.textContent = '⏳ 分析中…';
+    try {
+      const r = await api.quadrantClassify();
+      if (r.items && r.items.length) {
+        quadrantItems = [...r.items, ...quadrantItems];
+        renderQuadrant();
+        showSnack(`AI 已将 ${r.items.length} 个任务分类`);
+      } else {
+        showSnack('AI 未返回分类结果', true);
+      }
+    } catch (e) { showSnack(e.message, true); }
+    btnQuadrantAI.disabled = false;
+    btnQuadrantAI.textContent = '⚡ AI 填写';
+  });
+
+  // 切到象限时加载
+  loadQuadrant();
 
   // ---- Init ----
   (async function init() {

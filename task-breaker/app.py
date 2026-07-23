@@ -144,6 +144,14 @@ def _init_db():
                 created_at TEXT NOT NULL
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS quadrant_items (
+                id         TEXT PRIMARY KEY,
+                task_text  TEXT NOT NULL,
+                quadrant   INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
         conn.commit()
     # 一次性迁移：把旧的 tasks_data.json 导入（如果 SQLite 是空的）
     legacy = os.path.join(BASE_DIR, "tasks_data.json")
@@ -777,6 +785,127 @@ def api_split_step(task_id, step_index):
 
     write_tasks(tasks_list)
     return jsonify(task)
+
+# ===================== 象限 API =====================
+QUADRANT_CLASSIFY_PROMPT = """你是一个时间管理专家。请将以下每个任务精确地分入四象限中的一个。
+
+## 判断标准（请严格按照重要性 > 紧急性来判断）
+
+2 = 重要·紧急：对人生/工作有重大影响，且今天必须处理。例如：考试、面试、治病、截止日。
+4 = 重要·不紧急：对长远发展很重要，但不需要今天做。例如：学吉他、健身、读书、规划旅行。
+1 = 不重要·紧急：别人催你做的事，但对你个人不重要。例如：帮人取快递、回无关紧要的群消息。
+3 = 不重要·不紧急：既不重要也不急，纯消遣。例如：刷短视频、打游戏。
+
+## 规则
+- 分类要尽量均衡，不要全部挤在不重要象限
+- 任何有学习、成长、健康含义的任务，应该是 2 或 4
+- 只输出 JSON，不要任何解释
+
+输入的任务名是用户自己的话，请原样保留 task_text。
+
+输出格式：{"items":[{"text":"任务1","quadrant":2},{"text":"任务2","quadrant":4}]}"""
+
+@app.route("/api/quadrant", methods=["GET"])
+def api_quadrant_get():
+    with _db_connect() as conn:
+        rows = conn.execute("SELECT id, task_text, quadrant, created_at FROM quadrant_items ORDER BY created_at DESC").fetchall()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/quadrant", methods=["POST"])
+def api_quadrant_add():
+    data = request.get_json() or {}
+    text = (data.get("text") or "").strip()
+    q = data.get("quadrant")  # 1-4
+    if not text or q not in (1, 2, 3, 4):
+        return jsonify({"error": "参数错误"}), 400
+    # 去重
+    with _db_connect() as conn:
+        if conn.execute("SELECT id FROM quadrant_items WHERE task_text = ?", (text,)).fetchone():
+            return jsonify({"error": "已存在相同内容"}), 409
+    item = {
+        "id": uuid.uuid4().hex[:14],
+        "task_text": text,
+        "quadrant": q,
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    with _db_connect() as conn:
+        conn.execute(
+            "INSERT INTO quadrant_items (id, task_text, quadrant, created_at) VALUES (?,?,?,?)",
+            (item["id"], item["task_text"], item["quadrant"], item["created_at"]),
+        )
+        conn.commit()
+    return jsonify(item), 201
+
+@app.route("/api/quadrant/<item_id>", methods=["DELETE"])
+def api_quadrant_delete(item_id):
+    with _db_connect() as conn:
+        conn.execute("DELETE FROM quadrant_items WHERE id = ?", (item_id,))
+        conn.commit()
+    return jsonify({"ok": True})
+
+@app.route("/api/quadrant/classify", methods=["POST"])
+def api_quadrant_classify():
+    """AI 分析所有已存在的任务，自动分类到四象限"""
+    tasks = load_tasks()
+    if not tasks:
+        return jsonify({"error": "没有可分类的任务"}), 400
+
+    all_texts = [t["title"] for t in tasks]
+    full_title = "\n".join(all_texts)
+
+    cfg = get_config()
+    if not cfg.get("api_key"):
+        return jsonify({"error": "请先配置 API Key"}), 403
+
+    messages = [
+        {"role": "system", "content": QUADRANT_CLASSIFY_PROMPT},
+        {"role": "user", "content": f"将这些任务分类到四象限：\n{full_title}"},
+    ]
+    try:
+        data = _call_llm(messages, temperature=0.5, max_tokens=800, timeout=30)
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 502
+
+    raw = (data["choices"][0]["message"].get("content") or "").strip()
+    print(f"[QUADRANT RAW] {raw[:300]}")
+
+    # 解析 items
+    text = _strip_think(raw)
+    # 找最大 JSON 块
+    biggest = _extract_largest_json(text) if _extract_largest_json else text
+    try:
+        obj = json.loads(biggest or text)
+    except Exception:
+        obj = {}
+    items = obj.get("items", []) if isinstance(obj, dict) else []
+    if not items or not isinstance(items, list):
+        return jsonify({"error": "AI 未能分类"}), 502
+
+    # 写入 DB（去重：相同 task_text 不重复插入）
+    saved = []
+    skipped = 0
+    with _db_connect() as conn:
+        for item in items:
+            q = item.get("quadrant")
+            t = str(item.get("text", "")).strip()
+            if t and q in (1, 2, 3, 4):
+                # 检查是否已存在相同文本
+                cur = conn.execute(
+                    "SELECT id FROM quadrant_items WHERE task_text = ?", (t,)
+                ).fetchone()
+                if cur:
+                    skipped += 1
+                    continue
+                rid = uuid.uuid4().hex[:14]
+                now = time.strftime("%Y-%m-%d %H:%M:%S")
+                conn.execute(
+                    "INSERT INTO quadrant_items (id, task_text, quadrant, created_at) VALUES (?,?,?,?)",
+                    (rid, t, q, now),
+                )
+                saved.append({"id": rid, "task_text": t, "quadrant": q, "created_at": now})
+        conn.commit()
+    print(f"[QUADRANT] 新增 {len(saved)} 条，跳过重复 {skipped} 条")
+    return jsonify({"items": saved})
 
 # ===================== 启动 =====================
 if __name__ == "__main__":
