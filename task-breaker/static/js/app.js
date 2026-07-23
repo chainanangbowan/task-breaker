@@ -39,6 +39,8 @@
   let providers = {};
   let savedKey  = '';
   let activeEdit= null; // { li, tid, idx, original }
+  let guestMode = false;  // 访客模式：开箱即用，无需配 Key
+  let connHistory = null; // 连接状态缓存 {provider,model,keyHash,ok,latency}
 
   // ---- API ----
   const api = {
@@ -57,7 +59,8 @@
     providers()       { return this.req('/api/providers'); },
     tasks()           { return this.req('/api/tasks'); },
     create(title)     { return this.req('/api/tasks/manual', { method:'POST', body:JSON.stringify({title}) }); },
-    aiCreate(title)   { return this.req('/api/tasks', { method:'POST', body:JSON.stringify({title}) }); },
+    aiCreate(title)   { return this.req('/api/tasks', { method:'POST', body:JSON.stringify({title, guest_mode: guestMode}) }); },
+    guestQuota()      { return this.req('/api/guest/quota'); },
     toggle(tid, i)    { return this.req(`/api/tasks/${tid}/steps/${i}`, { method:'PATCH' }); },
     del(tid)          { return this.req(`/api/tasks/${tid}`, { method:'DELETE' }); },
     delStep(tid, i)   { return this.req(`/api/tasks/${tid}/steps/${i}`, { method:'DELETE' }); },
@@ -70,7 +73,7 @@
     },
     config()          { return this.req('/api/config'); },
     saveConfig(d)     { return this.req('/api/config', { method:'POST', body:JSON.stringify(d) }); },
-    test()            { return this.req('/api/test', { method:'POST' }); },
+    test(opts)        { return this.req('/api/test', { method:'POST', body: JSON.stringify(opts || {}) }); },
     // 象限
     quadrant()        { return this.req('/api/quadrant'); },
     quadrantAdd(t,q)  { return this.req('/api/quadrant', { method:'POST', body:JSON.stringify({text:t, quadrant:q}) }); },
@@ -441,6 +444,14 @@
   // 切到象限时加载
   loadQuadrant();
 
+  // ---- 访客模式 & 连接状态初始化 ----
+  guestMode = localStorage.getItem('tb-guest') === '1';
+  // 连接状态持久化：仅当 provider/model/key 没变时保留上一次的测试结果
+  const lastConn = localStorage.getItem('tb-conn-status'); // {provider,model,keyHash,ok,latency}
+  if (lastConn) {
+    try { connHistory = JSON.parse(lastConn); } catch(_) { connHistory = null; }
+  }
+
   // ---- Init ----
   (async function init() {
     try {
@@ -781,6 +792,16 @@
     apiKeyInput.type = 'password';
     apiKeyInput.value = '';
 
+    // 连接状态持久化：provider / model / key 没变时复用旧的检测结果
+    if (connHistory && !guestMode) {
+      api.config().then(c => {
+        if (c.provider === connHistory.provider && c.model === connHistory.model && c.has_key) {
+          connBadge.textContent = connHistory.ok ? `✓ ${connHistory.latency}ms` : '✗ 失败';
+          connBadge.className = 'conn-badge ' + (connHistory.ok ? 'good' : 'bad');
+        }
+      }).catch(()=>{});
+    }
+
     api.config().then(c => {
       providerSel.value = c.provider || 'deepseek';
       onProviderChange();
@@ -805,6 +826,42 @@
         keyNote.style.color = '';
       }
     }).catch(() => {});
+
+    // 访客模式切换
+    const gt = $('guestToggle');
+    if (gt) {
+      gt.checked = guestMode;
+      gt.addEventListener('change', () => {
+        guestMode = gt.checked;
+        localStorage.setItem('tb-guest', guestMode ? '1' : '0');
+        // 访客模式开启时冻结配置字段，测试连接按钮和保存按钮除外
+        const fields = [providerSel, modelSel, modelInput, apiKeyInput, $('baseUrlInput')];
+        fields.forEach(f => { if(f) f.disabled = guestMode; });
+        $('btnSave').disabled = guestMode;
+        $('guestQuota').style.display = guestMode ? '' : 'none';
+        if (guestMode) {
+          $('connBadge').textContent = '访客模式';
+          $('connBadge').className = 'conn-badge good';
+          api.guestQuota().then(q => {
+            let html = `今日: ${q.ip_used}/${q.ip_limit} 次 | 服务器: ${q.total_used}/${q.total_limit} 次`;
+            if (q.ip_used >= q.ip_limit) html += ' (已用尽)';
+            $('guestQuota').textContent = html;
+          }).catch(()=>{});
+        } else {
+          $('connBadge').textContent = '未检测';
+          $('connBadge').className = 'conn-badge';
+          $('guestQuota').textContent = '';
+        }
+      });
+      guestMode = gt.checked;
+    }
+    // 刷新配额显示
+    if (guestMode) {
+      api.guestQuota().then(q => {
+        $('guestQuota').textContent = `今日: ${q.ip_used}/${q.ip_limit} 次 | 服务器: ${q.total_used}/${q.total_limit} 次 (${q.ip_used >= q.ip_limit ? '已用尽' : q.ip_limit - q.ip_used + ' 次剩余'})`;
+      }).catch(()=>{});
+    }
+    $('guestQuota').style.display = guestMode ? '' : 'none';
   }
 
   function closeDrawer() {
@@ -823,7 +880,11 @@
     });
     const co = document.createElement('option'); co.value = '__custom__'; co.textContent = '其他（手动输入）…';
     modelSel.appendChild(co);
-    modelInput.style.display = 'none';
+    // 自定义服务商没有预设模型列表，直接切到手动输入
+    if (p === 'custom' || models.length === 0) {
+      modelSel.value = '__custom__';
+    }
+    onModelChange();   // 根据选中值自动显示/隐藏手动输入框
     customBlock.style.display = (p === 'custom') ? '' : 'none';
     if (info && info.home) {
       linkHome.href = info.home; linkHome.textContent = new URL(info.home).hostname || info.home;
@@ -865,18 +926,28 @@
   async function doTest() {
     drawerMsg.textContent = '测试中…'; drawerMsg.className = 'drawer-msg';
     try {
-      const r = await api.test();
+      const r = await api.test({ guest_mode: guestMode });
       if (r.ok) {
-        drawerMsg.textContent = `✅ 连接成功！${r.latency_ms}ms`;
+        const tag = r.guest_mode ? '🧑‍🤝‍🧑 访客' : '✅';
+        const info = r.provider && r.model ? ` | ${r.provider} / ${r.model}` : '';
+        drawerMsg.textContent = `✅ 连接成功！${r.latency_ms}ms${info}${r.reply ? ' | 回复: ' + r.reply : ''}`;
         drawerMsg.className = 'drawer-msg good';
-        connBadge.textContent = '连接成功'; connBadge.className = 'conn-badge on';
+        connBadge.textContent = r.guest_mode ? '访客' : '已连接'; connBadge.className = 'conn-badge on';
+        connHistory = { provider: providerSel.value, model: modelSel.value,
+                        keyHash: (savedKey || '').substr(0, 10),
+                        ok: true, latency: r.latency_ms, guest: !!r.guest_mode };
+        localStorage.setItem('tb-conn-status', JSON.stringify(connHistory));
       } else {
         drawerMsg.textContent = '❌ ' + r.error; drawerMsg.className = 'drawer-msg bad';
         connBadge.textContent = '连接失败'; connBadge.className = 'conn-badge off';
+        connHistory = null;
+        localStorage.removeItem('tb-conn-status');
       }
     } catch (e) {
       drawerMsg.textContent = '❌ ' + e.message; drawerMsg.className = 'drawer-msg bad';
       connBadge.textContent = '异常'; connBadge.className = 'conn-badge off';
+      connHistory = null;
+      localStorage.removeItem('tb-conn-status');
     }
   }
 
