@@ -463,8 +463,9 @@ def _parse(raw: str):
 
     raise RuntimeError("无法从模型输出中解析出步骤，请换一个更强的模型试试")
 
-def _call_llm(messages, temperature=0.7, max_tokens=1000, timeout=45):
-    cfg = get_config()
+def _call_llm(messages, temperature=0.7, max_tokens=1000, timeout=45, cfg=None):
+    if cfg is None:
+        cfg = get_config()
     api_key = cfg.get("api_key", "")
     base_url = (cfg.get("base_url") or "").rstrip("/")
     model = cfg.get("model", "")
@@ -525,7 +526,7 @@ def break_task(title: str, guest_mode: bool = False):
     ]
     max_tk = GUEST_MAX_TOKENS if guest_mode else 1000
     timeout = GUEST_TIMEOUT if guest_mode else 45
-    data = _call_llm(messages, temperature=0.8, max_tokens=max_tk, timeout=timeout)
+    data = _call_llm(messages, temperature=0.8, max_tokens=max_tk, timeout=timeout, cfg=cfg)
 
     if not data.get("choices"):
         raise RuntimeError("API 响应缺少 choices 字段")
@@ -556,7 +557,7 @@ def test_connection(guest_mode: bool = False) -> dict:
     t0 = time.time()
     try:
         timeout = 15 if not guest_mode else 10
-        data = _call_llm(messages, temperature=0, max_tokens=8, timeout=timeout)
+        data = _call_llm(messages, temperature=0, max_tokens=8, timeout=timeout, cfg=cfg)
         if not data.get("choices"):
             return {"ok": False, "error": "响应缺少 choices"}
         reply = (data["choices"][0]["message"].get("content") or "").strip()
